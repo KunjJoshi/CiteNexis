@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tenant Filing Helper Settings</title>
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    body { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { color: var(--primary-strong); }
+    .field { margin-bottom: 18px; }
+    .toggle { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+    .toggle input { width: 20px; height: 20px; accent-color: var(--primary); }
+    #saved { margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Settings</h1>
+
+  <form id="form" class="card">
+    <div class="field">
+      <label for="court">Your court</label>
+      <select id="court"></select>
+      <p class="muted small" id="court-note"></p>
+    </div>
+
+    <div class="field">
+      <label for="apiKey">Anthropic API key (for the "Ask" helper)</label>
+      <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+      <p class="muted small">
+        Prototype only: the key is stored in this browser and used to call Claude directly.
+        A real deployment should send questions through the program's own server so no key lives in the browser.
+        Without a key, "Ask" still shows matching passages from the page and the built-in guide.
+      </p>
+    </div>
+
+    <div class="field">
+      <label class="toggle"><input id="highlight" type="checkbox"> Mark problems directly on the court page</label>
+    </div>
+
+    <button class="btn btn--primary" type="submit">Save</button>
+    <span id="saved" class="muted small" role="status"></span>
+  </form>
+
+  <div class="card">
+    <h2>Your information</h2>
+    <p class="muted">Your answers and progress are saved only in this browser. When you ask a question, the text of the court page is sent to the AI service, but what you typed into the court form is not.</p>
+    <button id="wipe" class="btn">Delete everything saved on this computer</button>
+  </div>
+
+  <script src="../../dist/options.js"></script>
+</body>
+</html>

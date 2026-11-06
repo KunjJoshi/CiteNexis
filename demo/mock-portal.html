@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eFile Demo — Example County Superior Court</title>
+  <style>
+    body { font: 15px/1.5 Georgia, serif; margin: 0; background: #f2f2ee; color: #222; }
+    header { background: #2b3a55; color: #fff; padding: 14px 24px; }
+    header small { display: block; opacity: 0.8; }
+    .demo-flag { background: #ffe58a; color: #222; padding: 6px 24px; font: 600 13px system-ui; }
+    main { max-width: 860px; margin: 20px auto; padding: 0 16px; display: grid; grid-template-columns: 1fr 260px; gap: 20px; }
+    form, aside { background: #fff; border: 1px solid #ccc; padding: 18px 22px; }
+    fieldset { border: 1px solid #ddd; margin: 0 0 16px; padding: 10px 14px; }
+    legend { font-weight: bold; }
+    label { display: block; margin: 10px 0 2px; }
+    input[type=text], input[type=email], input[type=tel], input[type=date], select { width: 100%; padding: 6px; font: inherit; box-sizing: border-box; }
+    .req { color: #b00; }
+    .error { color: #b00; font-weight: bold; }
+    button { padding: 8px 18px; font: inherit; }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Example County Superior Court — Electronic Filing</strong>
+    <small>Civil Division · Unlawful Detainer (Eviction)</small>
+  </header>
+  <div class="demo-flag">DEMO PAGE for testing the Tenant Filing Helper extension. This is not a real court and nothing is submitted.</div>
+
+  <main>
+    <form id="efile" novalidate>
+      <h1>File a document</h1>
+      <p>Complete every field marked with <span class="req">*</span>. Filings with missing information may be rejected by the clerk.</p>
+      <p class="error" role="alert" id="page-error"></p>
+
+      <fieldset>
+        <legend>Step 1: Case</legend>
+        <label for="filingMode">Are you filing into a new or existing case? <span class="req">*</span></label>
+        <select id="filingMode" name="filingMode" required>
+          <option value="">-- Select --</option>
+          <option value="new">Start a new case</option>
+          <option value="existing">File into an existing case</option>
+        </select>
+
+        <label for="caseNumber">Case number <span class="req">*</span></label>
+        <input type="text" id="caseNumber" name="caseNumber" required placeholder="e.g. 26UD01234">
+
+        <label for="caseType">Case type <span class="req">*</span></label>
+        <select id="caseType" name="caseType" required>
+          <option value="">-- Select --</option>
+          <option>Unlawful Detainer — Residential</option>
+          <option>Unlawful Detainer — Commercial</option>
+          <option>Small Claims</option>
+          <option>Civil Unlimited</option>
+        </select>
+      </fieldset>
+
+      <fieldset>
+        <legend>Step 2: Filing party</legend>
+        <p>Select the role of the party you are filing for.</p>
+        <label><input type="radio" name="partyRole" value="plaintiff" required> Plaintiff / Petitioner</label>
+        <label><input type="radio" name="partyRole" value="defendant"> Defendant / Respondent</label>
+
+        <label for="defendantName">Defendant name (as shown on the complaint) <span class="req">*</span></label>
+        <input type="text" id="defendantName" name="defendantName" required>
+
+        <label for="plaintiffName">Plaintiff name <span class="req">*</span></label>
+        <input type="text" id="plaintiffName" name="plaintiffName" required>
+
+        <label for="email">Email for court notices <span class="req">*</span></label>
+        <input type="email" id="email" name="email" required>
+
+        <label for="phone">Phone</label>
+        <input type="tel" id="phone" name="phone">
+
+        <label for="street">Mailing address</label>
+        <input type="text" id="street" name="street">
+
+        <label for="zip">ZIP code</label>
+        <input type="text" id="zip" name="zip">
+      </fieldset>
+
+      <fieldset>
+        <legend>Step 3: Documents</legend>
+        <label for="docType">Filing type <span class="req">*</span></label>
+        <select id="docType" name="docType" required>
+          <option value="">-- Select --</option>
+          <option>Complaint — Unlawful Detainer</option>
+          <option>Answer — Unlawful Detainer</option>
+          <option>Request for Entry of Default</option>
+          <option>Request to Waive Court Fees</option>
+          <option>Motion to Set Aside Default</option>
+        </select>
+
+        <label for="dateServed">Date you were served</label>
+        <input type="date" id="dateServed" name="dateServed">
+
+        <label for="leadDoc">Lead document (PDF only, 25 MB max) <span class="req">*</span></label>
+        <input type="file" id="leadDoc" name="leadDoc" accept=".pdf,application/pdf" required>
+
+        <label for="attachments">Attachments (PDF only)</label>
+        <input type="file" id="attachments" name="attachments" accept=".pdf,application/pdf" multiple>
+
+        <label><input type="checkbox" id="feeWaiver" name="feeWaiver"> I am requesting a fee waiver</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Step 4: Sign and submit</legend>
+        <label for="signature">Electronic signature (type /s/ followed by your full name) <span class="req">*</span></label>
+        <input type="text" id="signature" name="signature" required>
+
+        <label><input type="checkbox" id="attest" name="attest" required> I declare under penalty of perjury that the information in this filing is true and correct. <span class="req">*</span></label>
+      </fieldset>
+
+      <button type="submit">Submit filing</button>
+    </form>
+
+    <aside>
+      <h2>Filing help</h2>
+      <h3>File size and format</h3>
+      <p>Documents must be text-searchable PDF files no larger than 25 MB each. Password-protected or encrypted PDFs will be rejected. Do not upload photos as JPG; combine them into a PDF exhibit.</p>
+      <h3>Lead documents</h3>
+      <p>Each filing envelope has one lead document. Upload the Answer as the lead document. Fee waiver requests and exhibits should be added as attachments.</p>
+      <h3>Filing fees</h3>
+      <p>The first-paper filing fee for a defendant's Answer in an unlawful detainer case is charged at checkout. If you check "I am requesting a fee waiver", attach the Request to Waive Court Fees and no fee is charged until the court decides.</p>
+      <h3>Common rejection reasons</h3>
+      <ul>
+        <li>Case number does not match the parties</li>
+        <li>Document filed into a new case instead of the existing case</li>
+        <li>Missing signature</li>
+        <li>Wrong filing type selected</li>
+      </ul>
+      <h3>Questions?</h3>
+      <p>The Self-Help Center is open Monday–Friday, 8:30 a.m. to 4:00 p.m. It can explain forms but cannot give legal advice.</p>
+    </aside>
+  </main>
+
+  <script>
+    document.getElementById('efile').addEventListener('submit', (event) => {
+      event.preventDefault();
+      document.getElementById('page-error').textContent =
+        'Error: This is a demo page. Nothing was submitted.';
+    });
+  </script>
+</body>
+</html>

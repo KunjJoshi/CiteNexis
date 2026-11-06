@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tenant Filing Helper</title>
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-header__title">
+      <h1>Tenant Filing Helper</h1>
+      <p class="muted small">You are not alone. We'll go one step at a time.</p>
+    </div>
+    <a class="btn btn--link small" href="options.html" target="_blank" rel="noopener">Settings</a>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Helper sections">
+    <button role="tab" id="tab-guide" aria-controls="panel-guide" aria-selected="true">My plan</button>
+    <button role="tab" id="tab-check" aria-controls="panel-check" aria-selected="false">Check</button>
+    <button role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="false">Ask</button>
+  </nav>
+
+  <main>
+    <section id="panel-guide" role="tabpanel" aria-labelledby="tab-guide"></section>
+    <section id="panel-check" role="tabpanel" aria-labelledby="tab-check" hidden></section>
+    <section id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden></section>
+  </main>
+
+  <footer class="app-footer small">
+    This tool gives general information, not legal advice.
+    <a href="https://www.lawhelp.org" target="_blank" rel="noopener">Find free legal help</a>
+  </footer>
+
+  <script src="../../dist/sidepanel.js"></script>
+</body>
+</html>
