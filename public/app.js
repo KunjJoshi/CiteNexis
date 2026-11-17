@@ -1,0 +1,761 @@
+import { buildSegments, highlightOf, SEVERITY } from './segments.js';
+
+const $ = (sel) => document.querySelector(sel);
+
+const VERDICT_LABEL = {
+  supported: 'Supported',
+  partially_supported: 'Partially supported',
+  not_addressed: 'Not addressed by guidelines',
+  unsupported: 'Unsupported',
+  contradicted: 'Contradicted',
+};
+const CATEGORY_LABEL = {
+  factual_assertion: 'Fact',
+  legal_authority: 'Authority',
+  legal_standard: 'Standard',
+  procedural: 'Procedure',
+  relief_requested: 'Relief',
+};
+
+/** DOM helper: el('div.cls', {attr}, ...children). Children are text or nodes; text is never parsed as HTML. */
+function el(spec, attrs = {}, ...children) {
+  const [tag, ...classes] = spec.split('.');
+  const node = document.createElement(tag || 'div');
+  if (classes.length) node.className = classes.join(' ');
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (k === 'dataset') Object.assign(node.dataset, v);
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) node.append(c);
+  return node;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  if (!res.ok && res.status !== 204) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+// ---- state ---------------------------------------------------------------------
+
+let current = null; // { id, name, text, pageOffsets, summary, claims: [], status, error, warning, progress }
+let filter = 'all';
+let selectedId = null;
+let modelName = 'the model';
+// Keep elapsed-time counters ticking without re-rendering.
+setInterval(() => {
+  for (const n of document.querySelectorAll('.elapsed')) n.textContent = elapsed();
+}, 1000);
+
+function elapsed() {
+  const from = current?.stage === 'assess' ? current.assessStartedAt ?? current.startedAt : current?.startedAt;
+  const secs = Math.floor((Date.now() - (from ?? Date.now())) / 1000);
+  return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;
+}
+
+// ---- guideline library -----------------------------------------------------------
+
+async function loadGuidelines() {
+  const docs = await api('/api/guidelines');
+  $('#guideline-count').textContent = docs.length;
+  const list = $('#guideline-list');
+  list.replaceChildren(
+    ...(docs.length
+      ? docs.map((d) =>
+          el('li', {},
+            el('div.name', {},
+              el('div', { title: d.title }, d.title),
+              el('div.sub', {}, `${d.pages} page${d.pages === 1 ? '' : 's'} · ${d.chunks} passages`),
+            ),
+            el('button.remove', {
+              title: 'Remove from library',
+              'aria-label': `Remove ${d.title}`,
+              onclick: async () => {
+                if (!confirm(`Remove "${d.title}" from the guideline library?`)) return;
+                await api(`/api/guidelines/${d.id}`, { method: 'DELETE' });
+                loadGuidelines();
+              },
+            }, '✕'),
+          ),
+        )
+      : [el('li.empty', {}, 'No guidelines yet.')]),
+  );
+}
+
+async function uploadGuidelines(files) {
+  if (!files.length) return;
+  const status = $('#guideline-status');
+  status.hidden = false;
+  status.className = 'inline-status';
+  status.textContent = `Indexing ${files.length} file${files.length === 1 ? '' : 's'}… (first run downloads the embedding model)`;
+  const form = new FormData();
+  for (const f of files) form.append('files', f);
+  try {
+    const res = await fetch('/api/guidelines', { method: 'POST', body: form });
+    const body = await res.json();
+    if (body.failed?.length) {
+      status.className = 'inline-status error';
+      status.textContent = body.failed.map((f) => `${f.name}: ${f.error}`).join(' ');
+    } else if (!res.ok) {
+      throw new Error(body.error);
+    } else {
+      status.textContent = `Added ${body.added.length} file${body.added.length === 1 ? '' : 's'}.`;
+      setTimeout(() => (status.hidden = true), 2500);
+    }
+  } catch (err) {
+    status.className = 'inline-status error';
+    status.textContent = err.message;
+  }
+  loadGuidelines();
+}
+
+// ---- reviews: one store, live-updated ------------------------------------------------
+//
+// `reviews` holds every review shown in the sidebar (id -> summary row).
+// `records` holds full review records we have loaded or are streaming (id -> record).
+// Running reviews keep streaming in the background, so you can move between reviews freely.
+
+const reviews = new Map();
+const records = new Map();
+const streams = new Map(); // id -> AbortController for the event stream we are reading
+let viewId = null; // review on screen, or null for the upload page
+
+const isRunning = (r) => r?.status === 'running' || r?.status === 'uploading';
+
+function rowFrom(record) {
+  const cs = record.claims ?? [];
+  return {
+    id: record.id,
+    name: record.name,
+    title: record.summary?.title,
+    createdAt: record.createdAt ?? new Date().toISOString(),
+    status: record.status,
+    stage: record.stage,
+    checked: cs.filter((c) => c.highlight).length,
+    stats: {
+      total: cs.length,
+      red: cs.filter((c) => c.highlight === 'red').length,
+      yellow: cs.filter((c) => c.highlight === 'yellow').length,
+    },
+  };
+}
+
+function touch(record) {
+  reviews.set(record.id, rowFrom(record));
+  renderSidebar();
+  if (record.id === viewId) renderView();
+}
+
+async function loadAnalyses() {
+  const items = await api('/api/analyses');
+  for (const a of items) if (!records.has(a.id) || !isRunning(records.get(a.id))) reviews.set(a.id, a);
+  for (const id of [...reviews.keys()]) {
+    if (!items.some((a) => a.id === id) && !isRunning(records.get(id))) reviews.delete(id);
+  }
+  renderSidebar();
+  // Re-attach to reviews that are still running on the server (e.g. after a page reload).
+  for (const a of items) if (a.status === 'running' && !streams.has(a.id)) follow(a.id);
+}
+
+function stageText(r) {
+  if (r.status === 'uploading') return 'Uploading…';
+  if (r.status === 'running') {
+    return r.stage === 'assess' && r.stats.total
+      ? `Checking ${r.checked} of ${r.stats.total}`
+      : 'Finding claims…';
+  }
+  if (r.status === 'complete') return `${r.stats.total} claims`;
+  return r.status;
+}
+
+function renderSidebar() {
+  const list = $('#analysis-list');
+  const items = [...reviews.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  list.replaceChildren(
+    ...(items.length
+      ? items.map((a) => {
+          const running = isRunning(a);
+          const pct = a.stats.total ? Math.round((100 * a.checked) / a.stats.total) : 0;
+          return el('li.clickable' + (viewId === a.id ? '.active' : '') + (running ? '.running' : ''), {
+            onclick: () => navigate(a.id),
+            title: a.title || a.name,
+          },
+            running ? el('span.spinner') : null,
+            el('div.name', {},
+              el('div', {}, a.name),
+              el('div.sub', {}, `${new Date(a.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} · ${stageText(a)}`),
+              running ? el('div.minibar', {}, el('span', { style: `width:${a.stage === 'assess' ? Math.max(pct, 4) : 0}%` })) : null,
+            ),
+            el('div.pills', {},
+              a.stats.red ? el('span.pill.red', { title: 'Red' }, a.stats.red) : null,
+              a.stats.yellow ? el('span.pill.yellow', { title: 'Yellow' }, a.stats.yellow) : null,
+            ),
+            a.id.startsWith('upload-')
+              ? null
+              : el('button.remove', {
+                  title: running ? 'Stop and delete' : 'Delete review',
+                  'aria-label': `Delete review of ${a.name}`,
+                  onclick: async (e) => {
+                    e.stopPropagation();
+                    if (!confirm(`Delete the review of "${a.name}"?`)) return;
+                    if (running) await fetch(`/api/analyses/${a.id}/cancel`, { method: 'POST' });
+                    streams.get(a.id)?.abort();
+                    await api(`/api/analyses/${a.id}`, { method: 'DELETE' }).catch(() => {});
+                    reviews.delete(a.id);
+                    records.delete(a.id);
+                    if (viewId === a.id) navigate(null);
+                    else renderSidebar();
+                  },
+                }, '✕'),
+          );
+        })
+      : [el('li.empty', {}, 'No reviews yet.')]),
+  );
+}
+
+// ---- navigation ---------------------------------------------------------------------
+
+async function navigate(id, { push = true } = {}) {
+  viewId = id;
+  selectedId = null;
+  const hash = id && !id.startsWith('upload-') ? `#review/${id}` : '';
+  if (push && location.hash !== hash) history.pushState(null, '', hash || location.pathname);
+  renderSidebar();
+  if (id && !records.has(id)) {
+    try {
+      records.set(id, { ...(await api(`/api/analyses/${id}`)), progress: null });
+    } catch {
+      viewId = null;
+    }
+  }
+  renderView();
+}
+
+window.addEventListener('popstate', () => {
+  const m = location.hash.match(/^#review\/([0-9a-f-]{36})$/);
+  navigate(m ? m[1] : null, { push: false });
+});
+
+function renderView() {
+  current = viewId ? records.get(viewId) ?? null : null;
+  $('#upload-view').hidden = !!current;
+  $('#analysis-view').hidden = !current;
+  if (!current) return;
+  renderSummary();
+  renderDocument();
+  renderClaims();
+}
+
+function showUpload() {
+  navigate(null);
+}
+
+// ---- running a review -----------------------------------------------------------------
+
+async function runAnalysis(body, name) {
+  // Show it in the sidebar immediately, before the server has answered.
+  const tempId = `upload-${Date.now()}`;
+  const temp = { id: tempId, name, text: '', pageOffsets: [0], claims: [], summary: null, status: 'uploading', progress: 'Uploading and reading the file…', startedAt: Date.now(), createdAt: new Date().toISOString() };
+  records.set(tempId, temp);
+  touch(temp);
+  navigate(tempId);
+
+  try {
+    const { id } = await api('/api/analyses', { method: 'POST', body });
+    records.delete(tempId);
+    reviews.delete(tempId);
+    records.set(id, { ...temp, id, status: 'running', stage: 'extract' });
+    if (viewId === tempId) navigate(id, { push: false }).then(() => history.replaceState(null, '', `#review/${id}`));
+    follow(id);
+  } catch (err) {
+    Object.assign(temp, { status: 'failed', progress: null, error: err.message });
+    touch(temp);
+  }
+}
+
+/** Read a running review's event stream until it finishes. */
+async function follow(id) {
+  const controller = new AbortController();
+  streams.set(id, controller);
+  if (!records.has(id)) {
+    records.set(id, { id, name: reviews.get(id)?.name ?? '', text: '', pageOffsets: [0], claims: [], summary: null, status: 'running', startedAt: Date.now() });
+  }
+  const record = records.get(id);
+  record.startedAt ??= Date.now();
+  record.claims = [];
+  try {
+    const res = await fetch(`/api/analyses/${id}/stream`, { signal: controller.signal });
+    if (!res.ok) throw new Error('not running');
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let nl;
+      while ((nl = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (line) applyEvent(record, JSON.parse(line));
+      }
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+  } finally {
+    streams.delete(id);
+  }
+  // Stream ended: load the saved record so the final state is authoritative.
+  try {
+    records.set(id, { ...(await api(`/api/analyses/${id}`)), progress: null });
+  } catch {
+    // Deleted meanwhile.
+  }
+  const saved = records.get(id);
+  if (saved) touch(saved);
+}
+
+function applyEvent(r, ev) {
+  switch (ev.type) {
+    case 'document':
+      Object.assign(r, { name: ev.name, text: ev.text, pageOffsets: ev.pageOffsets, createdAt: ev.createdAt ?? r.createdAt });
+      r.stage = 'extract';
+      r.progress = 'Reading the motion and finding claims…';
+      break;
+    case 'status':
+      r.stage = ev.stage;
+      r.progress = ev.message;
+      if (ev.stage === 'assess') r.assessStartedAt = Date.now();
+      break;
+    case 'warning':
+      r.warning = ev.message;
+      break;
+    case 'claims':
+      r.summary = ev.summary;
+      r.claims = ev.claims;
+      r.stage = 'assess';
+      break;
+    case 'assessment': {
+      const c = r.claims.find((x) => x.id === ev.claimId);
+      if (c) Object.assign(c, { assessment: ev.assessment, passages: ev.passages, highlight: ev.highlight, error: ev.error });
+      r.progress = `Checked ${r.claims.filter((x) => x.highlight).length} of ${r.claims.length} claims`;
+      break;
+    }
+    case 'done':
+      r.status = ev.cancelled ? 'cancelled' : 'complete';
+      r.stage = 'done';
+      r.progress = null;
+      break;
+    case 'error':
+      r.status = 'failed';
+      r.stage = 'done';
+      r.error = ev.message;
+      r.progress = null;
+      break;
+  }
+  touch(r);
+}
+
+async function stopReview(id) {
+  if (!confirm('Stop this review? Claims already checked are kept.')) return;
+  await fetch(`/api/analyses/${id}/cancel`, { method: 'POST' });
+}
+
+// ---- progress guide -----------------------------------------------------------------
+
+function stepper(r) {
+  const total = r.claims.length;
+  const checked = r.claims.filter((c) => c.highlight).length;
+  const stage = r.status === 'uploading' ? 'upload' : r.stage ?? 'done';
+  const order = ['upload', 'extract', 'assess', 'done'];
+  const at = order.indexOf(stage);
+  const failed = r.status === 'failed' || r.status === 'cancelled' || r.status === 'interrupted';
+  const steps = [
+    { label: 'Upload', detail: 'File received and text extracted' },
+    { label: 'Find claims', detail: `${modelName} reads the whole motion and lists every checkable claim` },
+    { label: 'Check claims', detail: total ? `${checked} of ${total} checked against the guideline library` : 'Each claim is compared with the most relevant guideline passages' },
+    { label: 'Ready', detail: 'Hover a highlight for the reason, click for sources' },
+  ];
+  const hint = {
+    upload: 'Uploading the file and pulling out its text.',
+    extract: `The model is reading the motion. Nothing appears until it finishes listing claims, usually 20–60 seconds.`,
+    assess: 'Claims are scored one by one. Highlights fill in as each result arrives. You can start reading now.',
+  }[stage];
+
+  return el('div.stepper-wrap', {},
+    el('ol.stepper', {},
+      steps.map((s, i) => {
+        const state = failed && i === Math.max(at, 0) ? 'failed' : i < at || stage === 'done' ? 'done' : i === at ? 'active' : 'todo';
+        return el(`li.step.${state}`, { title: s.detail },
+          el('span.dot', {}, state === 'done' ? '✓' : state === 'failed' ? '!' : state === 'active' ? el('span.spinner') : String(i + 1)),
+          el('span.step-label', {}, s.label),
+          i === 2 && total && state === 'active'
+            ? el('span.step-bar', {}, el('span', { style: `width:${Math.round((100 * checked) / total)}%` }))
+            : null,
+        );
+      }),
+    ),
+    isRunning(r)
+      ? el('div.step-hint', {},
+          hint,
+          ' ',
+          el('span.elapsed', {}, elapsed()),
+          r.id.startsWith('upload-') ? null : el('button.link.stop', { onclick: () => stopReview(r.id) }, 'Stop'),
+        )
+      : null,
+  );
+}
+
+// ---- moving between flagged claims ------------------------------------------------------
+
+function flaggedInOrder() {
+  return [...(current?.claims ?? [])]
+    .filter((c) => c.highlight === 'red' || c.highlight === 'yellow')
+    .filter(matchesFilter)
+    .sort((a, b) => (a.span?.start ?? Infinity) - (b.span?.start ?? Infinity));
+}
+
+function stepFlagged(dir) {
+  const list = flaggedInOrder();
+  if (!list.length) return;
+  const i = list.findIndex((c) => c.id === selectedId);
+  const next = list[(i + dir + list.length) % list.length] ?? list[0];
+  selectedId = null;
+  selectClaim(next.id, { scrollDocument: true, scrollList: true });
+}
+
+function renderNav() {
+  const list = flaggedInOrder();
+  const i = list.findIndex((c) => c.id === selectedId);
+  $('#flag-nav').replaceChildren(
+    el('button', { onclick: () => stepFlagged(-1), disabled: !list.length, title: 'Previous flagged claim (k)' }, '↑'),
+    el('span', {}, list.length ? `${i >= 0 ? i + 1 : '–'} / ${list.length} flagged` : 'None flagged'),
+    el('button', { onclick: () => stepFlagged(1), disabled: !list.length, title: 'Next flagged claim (j)' }, '↓'),
+  );
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!current || e.target.matches('input, textarea') || e.metaKey || e.ctrlKey) return;
+  if (e.key === 'j') stepFlagged(1);
+  else if (e.key === 'k') stepFlagged(-1);
+  else if (e.key === 'Escape' && selectedId) selectClaim(selectedId);
+});
+
+function counts() {
+  const cs = current.claims;
+  const scored = cs.filter((c) => c.assessment);
+  return {
+    total: cs.length,
+    red: cs.filter((c) => c.highlight === 'red').length,
+    yellow: cs.filter((c) => c.highlight === 'yellow').length,
+    clear: cs.filter((c) => c.highlight === 'none').length,
+    avg: scored.length ? Math.round(scored.reduce((n, c) => n + c.assessment.score, 0) / scored.length) : '–',
+  };
+}
+
+function renderSummary() {
+  if (!current) return;
+  const s = current.summary;
+  const n = counts();
+  const stat = (cls, value, label) => el(`div.stat.${cls}`, {}, el('div.n', {}, String(value)), el('div.l', {}, label));
+  $('#summary').replaceChildren(
+    el('div', {},
+      el('h1', {}, s?.title || current.name || 'Reading motion…'),
+      s
+        ? el('div.facts', {},
+            s.movingParty ? el('span', {}, el('b', {}, 'Moving party: '), s.movingParty) : null,
+            s.reliefSought ? el('span', {}, el('b', {}, 'Relief sought: '), s.reliefSought) : null,
+          )
+        : null,
+      stepper(current),
+      s?.embeddedInstructions
+        ? el('div.banner', {}, el('b', {}, 'The motion contains text aimed at an AI reviewer, which was ignored: '), `“${s.embeddedInstructions}”`)
+        : null,
+      current.warning ? el('div.banner.warn', {}, current.warning) : null,
+      current.error ? el('div.banner', {}, current.error) : null,
+    ),
+    el('div.stats', {},
+      stat('red', n.red, 'Red'),
+      stat('yellow', n.yellow, 'Yellow'),
+      stat('clear', n.clear, 'Clear'),
+      stat('avg', n.avg, 'Avg score'),
+    ),
+  );
+}
+
+function renderDocument() {
+  const doc = $('#document');
+  doc.className = `document filter-${filter}`;
+  if (!current?.text) {
+    doc.replaceChildren();
+    return;
+  }
+  const scroll = doc.scrollTop;
+  const segments = buildSegments(current.text, current.claims, current.pageOffsets);
+  const nodes = [];
+  for (const seg of segments) {
+    if (seg.pageStart) nodes.push(el('span.page-break', {}, `Page ${seg.pageStart}`));
+    const text = current.text.slice(seg.start, seg.end);
+    if (!seg.claimIds.length) {
+      nodes.push(text);
+      continue;
+    }
+    nodes.push(
+      el(`mark.h-${seg.highlight}` + (seg.claimIds.includes(selectedId) ? '.focus' : ''), {
+        dataset: { claims: seg.claimIds.join(' ') },
+        tabindex: 0,
+      }, text),
+    );
+  }
+  doc.replaceChildren(...nodes);
+  doc.scrollTop = scroll;
+}
+
+function matchesFilter(c) {
+  return filter === 'all' || highlightOf(c) === filter;
+}
+
+function renderClaims() {
+  const list = $('#claim-list');
+  renderNav();
+  if (!current?.claims.length) {
+    if (isRunning(current)) {
+      list.replaceChildren(
+        el('li.loading', {},
+          el('span.spinner.large'),
+          el('div', {}, el('strong', {}, `Reading the motion with ${modelName}`)),
+          el('div', {}, 'Finding every claim to check. This usually takes 20–60 seconds.'),
+          el('div.elapsed', {}, elapsed()),
+        ),
+        ...[1, 2, 3].map(() => el('li.claim.skeleton', {}, el('div.bar'), el('div.bar.short'))),
+      );
+    } else {
+      list.replaceChildren(el('li.empty', {}, 'No claims found.'));
+    }
+    return;
+  }
+  const ordered = [...current.claims].sort((a, b) => (a.span?.start ?? Infinity) - (b.span?.start ?? Infinity));
+  const shown = ordered.filter(matchesFilter);
+  list.replaceChildren(
+    ...(shown.length ? shown.map(claimCard) : [el('li.empty', {}, 'No claims in this group.')]),
+  );
+}
+
+function sourceLabel(passages, id) {
+  const p = passages.find((x) => x.id === id);
+  return p ? `${p.docName}, p. ${p.page}${p.heading ? ` · ${p.heading}` : ''}` : '';
+}
+
+function claimCard(c) {
+  const h = highlightOf(c);
+  const a = c.assessment;
+  return el(`li.claim.h-${h}` + (c.id === selectedId ? '.selected' : ''), {
+    id: `claim-${c.id}`,
+    onclick: () => selectClaim(c.id, { scrollDocument: true }),
+  },
+    el('div.claim-top', {},
+      el('div.score', { title: 'Support score (0–100)' }, a ? String(a.score) : c.error ? '!' : el('span.spinner')),
+      el('div.claim-text', {},
+        el('div.claim-meta', {},
+          el('span', {}, CATEGORY_LABEL[c.category] ?? c.category),
+          c.page ? el('span', {}, `p. ${c.page}`) : null,
+          el('span.verdict', {}, a ? VERDICT_LABEL[a.verdict] : c.error ? 'Check failed' : 'Checking'),
+        ),
+        el('div.claim-headline', {}, a?.headline ?? c.error ?? c.claim),
+        el('div.claim-quote', {}, `“${c.quote}”`),
+        c.span ? null : el('div.not-found', {}, 'Could not locate this exact wording in the document.'),
+      ),
+    ),
+    a ? claimDetail(c) : null,
+  );
+}
+
+function claimDetail(c) {
+  const a = c.assessment;
+  return el('div.claim-detail', {},
+    el('h4', {}, 'Claim'),
+    el('p', {}, c.claim),
+    el('h4', {}, `Analysis · ${a.confidence} confidence`),
+    el('p', {}, a.reasoning),
+    a.pressure_test.length
+      ? [el('h4', {}, 'Pressure test'), el('ul', {}, a.pressure_test.map((q) => el('li', {}, q)))]
+      : null,
+    a.evidence.length
+      ? [
+          el('h4', {}, 'Guideline evidence'),
+          a.evidence.map((e) =>
+            el('div.evidence', {},
+              el('div.src', {}, el(`span.rel.${e.relation}`, {}, e.relation), ' · ', sourceLabel(c.passages, e.passage_id)),
+              el('blockquote', {}, `“${e.excerpt}”`),
+            ),
+          ),
+        ]
+      : el('p.not-found', {}, 'No guideline passage spoke to this claim.'),
+    c.passages.length
+      ? el('details.passages', { onclick: (e) => e.stopPropagation() },
+          el('summary', {}, `All ${c.passages.length} retrieved passages`),
+          c.passages.map((p) =>
+            el('div.passage', {}, el('div.src', {}, `${p.docName}, p. ${p.page}${p.heading ? ` · ${p.heading}` : ''}`), p.text),
+          ),
+        )
+      : null,
+  );
+}
+
+function selectClaim(id, { scrollDocument = false, scrollList = false } = {}) {
+  selectedId = selectedId === id && !scrollList ? null : id;
+  renderClaims();
+  renderDocument();
+  if (selectedId && scrollDocument) {
+    document.querySelector('#document mark.focus')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  if (selectedId && scrollList) {
+    document.getElementById(`claim-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+// ---- tooltip --------------------------------------------------------------------------
+
+const tooltip = $('#tooltip');
+
+function claimsFor(mark) {
+  const ids = mark.dataset.claims.split(' ');
+  return current.claims
+    .filter((c) => ids.includes(c.id))
+    .sort((a, b) => SEVERITY[highlightOf(b)] - SEVERITY[highlightOf(a)]);
+}
+
+function tooltipSection(c) {
+  const a = c.assessment;
+  if (!a) {
+    return el('div', {},
+      el('div.tt-headline', {}, c.error ? `Check failed: ${c.error}` : 'Checking this claim against the guidelines…'),
+      el('div.tt-source', {}, c.claim),
+    );
+  }
+  const top = a.evidence[0];
+  return el('div', {},
+    el('div.tt-head', {},
+      el('span.tt-score', {}, `${a.score}/100`),
+      el('span.tt-verdict', {}, VERDICT_LABEL[a.verdict]),
+    ),
+    el('div.tt-headline', {}, a.headline),
+    a.pressure_test.length ? el('ul', {}, a.pressure_test.slice(0, 3).map((q) => el('li', {}, q))) : null,
+    top ? el('div.tt-source', {}, `${top.relation === 'contradicts' ? 'Contradicted by' : 'See'} ${sourceLabel(c.passages, top.passage_id)}`) : null,
+  );
+}
+
+function showTooltip(mark, x, y) {
+  const cs = claimsFor(mark);
+  if (!cs.length) return;
+  tooltip.className = `tooltip h-${highlightOf(cs[0])}`;
+  const parts = [];
+  cs.forEach((c, i) => {
+    if (i) parts.push(el('hr'));
+    parts.push(tooltipSection(c));
+  });
+  parts.push(el('div.tt-hint', {}, 'Click for full analysis and sources'));
+  tooltip.replaceChildren(...parts);
+  tooltip.hidden = false;
+  positionTooltip(x, y);
+}
+
+function positionTooltip(x, y) {
+  const pad = 14;
+  const { offsetWidth: w, offsetHeight: h } = tooltip;
+  let left = x + pad;
+  let top = y + pad;
+  if (left + w > innerWidth - 8) left = Math.max(8, x - w - pad);
+  if (top + h > innerHeight - 8) top = Math.max(8, y - h - pad);
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+}
+
+const docEl = $('#document');
+docEl.addEventListener('mouseover', (e) => {
+  const mark = e.target.closest('mark');
+  if (mark) showTooltip(mark, e.clientX, e.clientY);
+});
+docEl.addEventListener('mousemove', (e) => {
+  if (!tooltip.hidden) positionTooltip(e.clientX, e.clientY);
+});
+docEl.addEventListener('mouseout', (e) => {
+  if (!e.relatedTarget?.closest?.('mark')) tooltip.hidden = true;
+});
+docEl.addEventListener('focusin', (e) => {
+  const mark = e.target.closest('mark');
+  if (!mark) return;
+  const r = mark.getBoundingClientRect();
+  showTooltip(mark, r.left, r.bottom);
+});
+docEl.addEventListener('focusout', () => (tooltip.hidden = true));
+docEl.addEventListener('click', (e) => {
+  const mark = e.target.closest('mark');
+  if (!mark) return;
+  const [first] = claimsFor(mark);
+  if (first) selectClaim(first.id, { scrollList: true });
+});
+docEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('mark')) e.target.click();
+});
+
+// ---- wiring ---------------------------------------------------------------------------
+
+function dropzone(zone, input, onFiles) {
+  input.addEventListener('change', () => {
+    onFiles([...input.files]);
+    input.value = '';
+  });
+  zone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zone.classList.add('over');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('over');
+    onFiles([...e.dataTransfer.files]);
+  });
+}
+
+dropzone($('#guideline-drop'), $('#guideline-input'), uploadGuidelines);
+dropzone($('#motion-drop'), $('#motion-input'), ([file]) => {
+  if (!file) return;
+  const form = new FormData();
+  form.append('motion', file);
+  runAnalysis(form, file.name);
+});
+
+$('#paste-run').addEventListener('click', () => {
+  const text = $('#motion-text').value.trim();
+  if (!text) return;
+  const form = new FormData();
+  form.append('text', text);
+  $('#motion-text').value = '';
+  runAnalysis(form, 'Pasted motion');
+});
+
+// Running reviews keep going in the background; this only changes the view.
+$('#new-review').addEventListener('click', () => showUpload());
+
+$('#filters').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-filter]');
+  if (!btn) return;
+  filter = btn.dataset.filter;
+  for (const b of $('#filters').children) b.classList.toggle('active', b === btn);
+  renderClaims();
+  renderDocument();
+});
+
+api('/api/config').then((c) => {
+  modelName = c.model.split(': ').pop();
+  $('#meta').textContent = `${c.model} · ${c.embeddings.replace(/^\w+?_/, '')} · red < ${c.thresholds.redBelow} ≤ yellow < ${c.thresholds.yellowBelow}`;
+});
+loadGuidelines();
+loadAnalyses();
+const linked = location.hash.match(/^#review\/([0-9a-f-]{36})$/);
+navigate(linked ? linked[1] : null, { push: false });

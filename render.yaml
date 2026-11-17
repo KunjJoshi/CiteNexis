@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: motion-review
+    runtime: docker
+    plan: starter
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false

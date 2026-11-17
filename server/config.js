@@ -1,0 +1,74 @@
+// Runtime settings. Reads an optional .env file at the project root.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const envFile = path.join(ROOT, '.env');
+if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+
+const env = process.env;
+
+// An OpenRouter key ("sk-or-...") also works when pasted into OPENAI_API_KEY.
+const openrouterKey =
+  env.OPENROUTER_API_KEY || (env.OPENAI_API_KEY?.startsWith('sk-or-') ? env.OPENAI_API_KEY : undefined);
+
+export const config = {
+  port: Number(env.PORT ?? 3000),
+  dataDir: path.resolve(ROOT, env.DATA_DIR ?? 'data'),
+
+  // Model provider: "openai", "openrouter", "anthropic" (Claude), "gemini" (free tier), or
+  // "ollama" (free, local). Picked automatically from whichever key is set.
+  llmProvider:
+    env.LLM_PROVIDER ??
+    (openrouterKey ? 'openrouter'
+      : env.OPENAI_API_KEY ? 'openai'
+      : env.ANTHROPIC_API_KEY ? 'anthropic'
+      : env.GEMINI_API_KEY ? 'gemini'
+      : 'ollama'),
+
+  openaiApiKey: env.OPENAI_API_KEY,
+  openaiModel: env.OPENAI_MODEL ?? 'gpt-5-mini',
+  openrouterApiKey: openrouterKey,
+  // OpenRouter model ids are "vendor/model"; OPENAI_MODEL is accepted too, and gets "openai/" if it has no vendor.
+  openrouterModel:
+    env.OPENROUTER_MODEL ??
+    (env.OPENAI_MODEL ? (env.OPENAI_MODEL.includes('/') ? env.OPENAI_MODEL : `openai/${env.OPENAI_MODEL}`) : 'openai/gpt-5-mini'),
+  openaiReasoningEffort: env.OPENAI_REASONING_EFFORT || undefined,
+  openaiMaxOutput: Number(env.OPENAI_MAX_OUTPUT ?? 32000),
+  assessConcurrencyOverride: env.ASSESS_CONCURRENCY ? Number(env.ASSESS_CONCURRENCY) : undefined,
+
+  ollamaUrl: (env.OLLAMA_URL ?? 'http://127.0.0.1:11434').replace(/\/$/, ''),
+  ollamaModel: env.OLLAMA_MODEL ?? 'qwen3:8b',
+  ollamaContext: Number(env.OLLAMA_CONTEXT ?? 16384),
+
+  geminiApiKey: env.GEMINI_API_KEY,
+  geminiModel: env.GEMINI_MODEL ?? 'gemini-2.5-flash',
+  geminiRpm: Number(env.GEMINI_RPM ?? 5),
+
+  anthropicModel: env.CLAUDE_MODEL ?? 'claude-opus-5-5',
+  extractEffort: env.EXTRACT_EFFORT ?? 'medium',
+  assessEffort: env.ASSESS_EFFORT ?? 'high',
+
+  // Embeddings: "voyage" (voyage-law-2, legal-tuned) when VOYAGE_API_KEY is set,
+  // otherwise a small local model that runs on this machine.
+  embeddingProvider: env.EMBEDDING_PROVIDER ?? (env.VOYAGE_API_KEY ? 'voyage' : 'local'),
+  voyageApiKey: env.VOYAGE_API_KEY,
+  voyageModel: env.VOYAGE_MODEL ?? 'voyage-law-2',
+  localModel: env.LOCAL_EMBEDDING_MODEL ?? 'Xenova/bge-small-en-v1.5',
+
+  // Retrieval
+  chunkSize: Number(env.CHUNK_SIZE ?? 1200),
+  chunkOverlap: Number(env.CHUNK_OVERLAP ?? 200),
+  passagesPerQuery: Number(env.PASSAGES_PER_QUERY ?? 4),
+  maxPassagesPerClaim: Number(env.MAX_PASSAGES_PER_CLAIM ?? 8),
+
+  // Highlight thresholds (score is 0–100, higher = better supported)
+  redBelow: Number(env.RED_BELOW ?? 40),
+  yellowBelow: Number(env.YELLOW_BELOW ?? 75),
+
+  maxUploadBytes: 30 * 1024 * 1024,
+};
+
+fs.mkdirSync(config.dataDir, { recursive: true });
