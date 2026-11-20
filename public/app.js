@@ -51,6 +51,7 @@ let docTab = 'motion'; // 'motion' | 'summary'
 let editingId = null; // claim whose suggestion the judge is editing
 const drafts = new Map(); // claimId -> unsaved edited suggestion
 let modelName = 'the model';
+let thresholds = { redBelow: 40, yellowBelow: 75 };
 // Keep elapsed-time counters ticking without re-rendering.
 setInterval(() => {
   for (const n of document.querySelectorAll('.elapsed')) n.textContent = elapsed();
@@ -466,7 +467,12 @@ function renderSummary() {
   if (!current) return;
   const s = current.summary;
   const n = counts();
-  const stat = (cls, value, label) => el(`div.stat.${cls}`, {}, el('div.n', {}, String(value)), el('div.l', {}, label));
+  const stat = (cls, value, label, sub) =>
+    el(`div.stat.${cls}`, {},
+      el('div.n', {}, String(value)),
+      el('div.l', {}, label),
+      sub ? el('div.sub', {}, sub) : null
+    );
   $('#summary').replaceChildren(
     el('div', {},
       el('h1', {}, s?.title || current.name || 'Reading motion…'),
@@ -484,9 +490,9 @@ function renderSummary() {
       current.error ? el('div.banner', {}, current.error) : null,
     ),
     el('div.stats', {},
-      stat('red', n.red, 'Red'),
-      stat('yellow', n.yellow, 'Yellow'),
-      stat('clear', n.clear, 'Clear'),
+      stat('red', n.red, 'Red', `< ${thresholds.redBelow}`),
+      stat('yellow', n.yellow, 'Yellow', `${thresholds.redBelow}–${thresholds.yellowBelow - 1}`),
+      stat('clear', n.clear, 'Clear', `≥ ${thresholds.yellowBelow}`),
       stat('avg', n.avg, 'Avg score'),
       stat('decided', `${n.decided}/${n.total}`, 'Reviewed'),
     ),
@@ -935,8 +941,13 @@ $('#filters').addEventListener('click', (e) => {
 });
 
 api('/api/config').then((c) => {
-  modelName = c.model.split(': ').pop();
-  $('#meta').textContent = `${c.model} · ${c.embeddings.replace(/^\w+?_/, '')} · red < ${c.thresholds.redBelow} ≤ yellow < ${c.thresholds.yellowBelow}`;
+  modelName = c.model.split(': ').pop() || c.model;
+  if (c.thresholds) thresholds = c.thresholds;
+  const metaEl = $('#meta');
+  if (metaEl) {
+    metaEl.innerHTML = `<span class="meta-dot" aria-hidden="true"></span><span>${c.model}</span>`;
+  }
+  if (current) renderSummary();
 });
 loadGuidelines();
 loadAnalyses();

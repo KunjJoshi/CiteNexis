@@ -11,19 +11,22 @@
 </head>
 <body>
   <header class="topbar">
-    <a href="/" class="brand" id="brand-home" title="Return to homepage / new review" aria-label="Motion Review for Judges - Homepage">
+    <a href="/" class="brand" id="brand-home" title="Return to homepage / new review" aria-label="Motion Review - Homepage">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 21h14M7 8l-4 7a4 4 0 0 0 8 0L7 8Zm10 0-4 7a4 4 0 0 0 8 0l-4-7ZM4 6h16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <div class="brand-text">
-        <div class="brand-title">Motion Review <span class="badge">for Judges</span></div>
-        <div class="brand-desc">Fact-checks every claim in a motion against your court's rules and guidelines, then scores and flags the ones that need a closer look.</div>
+        <div class="brand-title">Motion Review</div>
+        <div class="brand-desc">Checks motion claims against court rules and flags what needs review.</div>
       </div>
     </a>
     <div class="topbar-actions">
-      <button class="tour-btn" id="tour-btn" type="button" title="Click for guided hint tour & walkthrough">
-        <span class="qm-circle" aria-hidden="true">?</span>
-        <span>Hint Tour</span>
+      <div class="model-pill" id="meta"></div>
+      <button class="tour-btn" id="tour-btn" type="button" title="Start guided hint tour & walkthrough" aria-label="Start guided hint tour">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
       </button>
-      <div class="topbar-meta" id="meta"></div>
     </div>
   </header>
 
@@ -56,6 +59,10 @@
         </div>
         <ul class="doc-list" id="analysis-list"></ul>
       </section>
+
+      <footer class="sidebar-footer">
+        Made with <span class="heart" aria-hidden="true">♥</span> for judges
+      </footer>
     </aside>
 
     <main id="main">
@@ -77,7 +84,7 @@
             <textarea id="motion-text" rows="10" placeholder="Paste the motion text…"></textarea>
             <button class="primary" id="paste-run">Check pasted text</button>
           </details>
-          <p class="disclaimer">Scores show how well the uploaded guidelines support each claim. They are a starting point for review, not a ruling, and the model can be wrong. Verify the cited passages before relying on them.</p>
+          <p class="disclaimer">Scores show how well the uploaded guidelines support each claim (Red: score &lt; 40, Yellow: 40–74, Clear: ≥ 75). They are a starting point for review, not a ruling, and the model can be wrong. Verify the cited passages before relying on them.</p>
         </div>
       </section>
 
