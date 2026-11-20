@@ -919,6 +919,10 @@ $('#paste-run').addEventListener('click', () => {
 });
 
 // Running reviews keep going in the background; this only changes the view.
+$('#brand-home')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  navigate(null);
+});
 $('#new-review').addEventListener('click', () => showUpload());
 
 $('#filters').addEventListener('click', (e) => {

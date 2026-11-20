@@ -72,8 +72,32 @@ h1, h2, h3 { margin: 0; }
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
-.brand svg { width: 22px; height: 22px; color: var(--accent); }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+.brand svg {
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.15s ease;
+}
+.brand:hover {
+  text-decoration: none;
+}
+.brand:hover svg {
+  transform: scale(1.08);
+}
+.brand:hover .brand-title {
+  color: var(--accent);
+}
 .topbar-actions { display: flex; align-items: center; gap: 16px; }
 .topbar-meta { color: var(--ink-3); font-size: 12px; }
 .tour-btn {
