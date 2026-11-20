@@ -74,7 +74,73 @@ h1, h2, h3 { margin: 0; }
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
 .brand svg { width: 22px; height: 22px; color: var(--accent); }
+.topbar-actions { display: flex; align-items: center; gap: 16px; }
 .topbar-meta { color: var(--ink-3); font-size: 12px; }
+.tour-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  padding: 4px 11px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tour-btn:hover {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--ink-3);
+  box-shadow: var(--shadow-sm);
+}
+.qm-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.help-hint-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 6px;
+  transition: all 0.15s ease;
+  vertical-align: middle;
+}
+.help-hint-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  transform: scale(1.12);
+}
+
+.section-title-wrap, .heading-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
 
 .layout { display: grid; grid-template-columns: 280px 1fr; height: calc(100% - 52px); }
 
@@ -440,4 +506,214 @@ button.primary.small { padding: 4px 12px; font-size: 12px; }
 @media (max-width: 900px) {
   .doc-tabs { padding: 8px 16px 0; }
   .motion-summary { padding: 24px 16px 60px; }
+}
+
+/* ---- Guided Hint Tour ---- */
+.tour-welcome-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  margin-bottom: 22px;
+}
+.twb-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.twb-content svg {
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.twb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.twb-start-btn {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+.twb-start-btn:hover {
+  opacity: 0.9;
+}
+.twb-dismiss-btn {
+  background: transparent;
+  border: 0;
+  color: var(--ink-3);
+  font-size: 15px;
+  padding: 4px 6px;
+  cursor: pointer;
+  border-radius: 4px;
+  line-height: 1;
+}
+.twb-dismiss-btn:hover {
+  color: var(--ink);
+}
+
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(1px);
+  z-index: 9990;
+  animation: tourFadeIn 0.2s ease-out;
+}
+.tour-spotlight {
+  position: fixed;
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45), 0 0 0 2.5px var(--accent), 0 8px 30px rgba(0, 0, 0, 0.35);
+  z-index: 9991;
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tour-popover {
+  position: fixed;
+  z-index: 9995;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow), 0 12px 36px rgba(0, 0, 0, 0.25);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: tourPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: top 0.22s ease, left 0.22s ease;
+}
+
+@keyframes tourFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tourPop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.tour-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tour-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.tour-close-btn {
+  background: transparent;
+  border: 0;
+  color: var(--ink-3);
+  font-size: 15px;
+  padding: 2px 6px;
+  cursor: pointer;
+  border-radius: 4px;
+  line-height: 1;
+}
+.tour-close-btn:hover {
+  color: var(--ink);
+}
+.tour-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tour-step-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tour-step-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.tour-skip-btn {
+  background: transparent;
+  border: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.tour-skip-btn:hover {
+  color: var(--ink);
+}
+.tour-dots {
+  display: flex;
+  gap: 5px;
+}
+.tour-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line);
+  transition: all 0.2s ease;
+}
+.tour-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+.tour-actions {
+  display: flex;
+  gap: 6px;
+}
+.tour-prev-btn, .tour-next-btn {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tour-prev-btn {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.tour-prev-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+.tour-next-btn {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--accent-ink);
+}
+.tour-next-btn:hover {
+  filter: brightness(1.1);
 }

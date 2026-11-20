@@ -18,14 +18,23 @@
         <div class="brand-desc">Fact-checks every claim in a motion against your court's rules and guidelines, then scores and flags the ones that need a closer look.</div>
       </div>
     </div>
-    <div class="topbar-meta" id="meta"></div>
+    <div class="topbar-actions">
+      <button class="tour-btn" id="tour-btn" type="button" title="Click for guided hint tour & walkthrough">
+        <span class="qm-circle" aria-hidden="true">?</span>
+        <span>Hint Tour</span>
+      </button>
+      <div class="topbar-meta" id="meta"></div>
+    </div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
       <section>
         <div class="section-head">
-          <h2>Guideline library</h2>
+          <div class="section-title-wrap">
+            <h2>Guideline library</h2>
+            <button class="help-hint-btn" data-tour-target="#guideline-drop" type="button" title="How the guideline library works">?</button>
+          </div>
           <span class="count" id="guideline-count">0</span>
         </div>
         <p class="hint">Rules, standing orders, statutes, and other references that claims are checked against.</p>
@@ -39,7 +48,10 @@
 
       <section>
         <div class="section-head">
-          <h2>Reviews</h2>
+          <div class="section-title-wrap">
+            <h2>Reviews</h2>
+            <button class="help-hint-btn" data-tour-target="#analysis-list" type="button" title="How saved reviews work">?</button>
+          </div>
           <button class="link" id="new-review">+ New review</button>
         </div>
         <ul class="doc-list" id="analysis-list"></ul>
@@ -50,7 +62,10 @@
       <!-- Upload view -->
       <section class="view" id="upload-view">
         <div class="upload-card">
-          <h1>Review a motion</h1>
+          <div class="heading-with-help">
+            <h1>Review a motion</h1>
+            <button class="help-hint-btn" data-tour-target="#motion-drop" type="button" title="How to review a motion">?</button>
+          </div>
           <p class="lede">Each claim in the motion is extracted, checked against the guideline library, and scored. Claims that need a closer look are highlighted in <mark class="swatch red">red</mark> or <mark class="swatch yellow">yellow</mark>.</p>
           <label class="dropzone" id="motion-drop">
             <input type="file" id="motion-input" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
@@ -80,7 +95,10 @@
           </div>
           <aside class="claims">
             <div class="claims-head">
-              <h2>Claims</h2>
+              <div class="section-title-wrap">
+                <h2>Claims</h2>
+                <button class="help-hint-btn" data-tour-target="#claim-list" type="button" title="How claims and decisions work">?</button>
+              </div>
               <div class="flag-nav" id="flag-nav"></div>
               <div class="filters" role="tablist" id="filters">
                 <button data-filter="all" class="active">All</button>

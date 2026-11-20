@@ -1,4 +1,5 @@
 import { buildSegments, highlightOf, SEVERITY } from './segments.js';
+import { initTour } from './tour.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -937,3 +938,4 @@ loadGuidelines();
 loadAnalyses();
 const linked = location.hash.match(/^#review\/([0-9a-f-]{36})$/);
 navigate(linked ? linked[1] : null, { push: false });
+initTour();
