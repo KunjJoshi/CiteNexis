@@ -35,7 +35,10 @@ export const config = {
   openrouterModel:
     env.OPENROUTER_MODEL ??
     (env.OPENAI_MODEL ? (env.OPENAI_MODEL.includes('/') ? env.OPENAI_MODEL : `openai/${env.OPENAI_MODEL}`) : 'openai/gpt-5-mini'),
-  openaiReasoningEffort: env.OPENAI_REASONING_EFFORT || undefined,
+  openaiReasoningEffort: env.OPENAI_REASONING_EFFORT || 'low',
+  llmTimeoutMs: Number(env.LLM_TIMEOUT_MS ?? 180000),
+  // Streaming: give up if the model sends nothing at all for this long.
+  llmIdleMs: Number(env.LLM_IDLE_MS ?? 90000),
   openaiMaxOutput: Number(env.OPENAI_MAX_OUTPUT ?? 32000),
   assessConcurrencyOverride: env.ASSESS_CONCURRENCY ? Number(env.ASSESS_CONCURRENCY) : undefined,
 

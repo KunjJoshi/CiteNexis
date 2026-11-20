@@ -362,3 +362,28 @@ main { overflow: hidden; }
   .topbar { height: auto; padding: 10px 16px; flex-wrap: wrap; }
   .brand-desc { white-space: normal; }
 }
+
+/* ---- judge review: approve / reject / edit ---- */
+.review { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--line) 25%, transparent); font-size: 13px; }
+.review.d-approved { border-color: var(--green); }
+.review.d-rejected { border-color: var(--red); }
+.review.d-edited { border-color: var(--yellow); }
+.rv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.rv-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+.rv-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: var(--surface); }
+.rv-badge.rv-approved { background: var(--green); }
+.rv-badge.rv-rejected { background: var(--red); }
+.rv-badge.rv-edited { background: var(--yellow); }
+.rv-suggestion { margin: 2px 0 6px; line-height: 1.45; }
+.rv-edit textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; background: inherit; color: inherit; }
+.rv-actions { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.rv-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.rv-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+.rv-btn:hover { border-color: currentColor; }
+.rv-btn.rv-approved.on { background: var(--green); border-color: var(--green); color: var(--surface); }
+.rv-btn.rv-rejected.on { background: var(--red); border-color: var(--red); color: var(--surface); }
+.rv-btn.rv-edited.on { background: var(--yellow); border-color: var(--yellow); color: var(--surface); }
+.claim.d-rejected .claim-headline, .claim.d-rejected .claim-quote { opacity: 0.55; }
+.tt-decision { margin-top: 4px; font-weight: 600; font-size: 12px; }
+.tt-suggestion { margin-top: 4px; font-size: 12px; }
+button.primary.small { padding: 4px 12px; font-size: 12px; }

@@ -46,6 +46,8 @@ async function api(path, opts = {}) {
 let current = null; // { id, name, text, pageOffsets, summary, claims: [], status, error, warning, progress }
 let filter = 'all';
 let selectedId = null;
+let editingId = null; // claim whose suggestion the judge is editing
+const drafts = new Map(); // claimId -> unsaved edited suggestion
 let modelName = 'the model';
 // Keep elapsed-time counters ticking without re-rendering.
 setInterval(() => {
@@ -454,6 +456,7 @@ function counts() {
     yellow: cs.filter((c) => c.highlight === 'yellow').length,
     clear: cs.filter((c) => c.highlight === 'none').length,
     avg: scored.length ? Math.round(scored.reduce((n, c) => n + c.assessment.score, 0) / scored.length) : '–',
+    decided: cs.filter((c) => c.review).length,
   };
 }
 
@@ -483,6 +486,7 @@ function renderSummary() {
       stat('yellow', n.yellow, 'Yellow'),
       stat('clear', n.clear, 'Clear'),
       stat('avg', n.avg, 'Avg score'),
+      stat('decided', `${n.decided}/${n.total}`, 'Reviewed'),
     ),
   );
 }
@@ -540,9 +544,19 @@ function renderClaims() {
   }
   const ordered = [...current.claims].sort((a, b) => (a.span?.start ?? Infinity) - (b.span?.start ?? Infinity));
   const shown = ordered.filter(matchesFilter);
+  const active = document.activeElement?.matches?.('textarea.rv-text') ? document.activeElement : null;
+  const caret = active ? [active.selectionStart, active.selectionEnd] : null;
   list.replaceChildren(
     ...(shown.length ? shown.map(claimCard) : [el('li.empty', {}, 'No claims in this group.')]),
   );
+  if (editingId) {
+    const ta = list.querySelector(`textarea.rv-text[data-claim="${editingId}"]`);
+    if (ta) {
+      ta.focus();
+      if (caret) ta.setSelectionRange(...caret);
+      else ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+  }
 }
 
 function sourceLabel(passages, id) {
@@ -553,7 +567,7 @@ function sourceLabel(passages, id) {
 function claimCard(c) {
   const h = highlightOf(c);
   const a = c.assessment;
-  return el(`li.claim.h-${h}` + (c.id === selectedId ? '.selected' : ''), {
+  return el(`li.claim.h-${h}` + (c.id === selectedId ? '.selected' : '') + (c.review ? `.d-${c.review.decision}` : ''), {
     id: `claim-${c.id}`,
     onclick: () => selectClaim(c.id, { scrollDocument: true }),
   },
@@ -570,7 +584,106 @@ function claimCard(c) {
         c.span ? null : el('div.not-found', {}, 'Could not locate this exact wording in the document.'),
       ),
     ),
+    a ? reviewBox(c) : null,
     a ? claimDetail(c) : null,
+  );
+}
+
+// ---- judge review: approve / reject / edit ---------------------------------------------
+
+const DECISION_LABEL = { approved: 'Approved', rejected: 'Rejected', edited: 'Edited' };
+
+function suggestionOf(c) {
+  return c.review?.decision === 'edited' && c.review.suggestion ? c.review.suggestion : c.assessment?.suggestion || '';
+}
+
+async function decide(c, decision, extra = {}) {
+  const r = current;
+  const prev = c.review;
+  // Clicking the active decision again clears it.
+  const next = prev?.decision === decision && decision !== 'edited' ? null : decision;
+  c.review = next ? { ...prev, decision: next, ...extra, decidedAt: new Date().toISOString() } : null;
+  renderClaims();
+  renderSummary();
+  try {
+    const res = await api(`/api/analyses/${r.id}/claims/${c.id}/review`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision: next, ...extra }),
+    });
+    c.review = res.review;
+  } catch (err) {
+    c.review = prev;
+    alert(`Could not save your decision: ${err.message}`);
+  }
+  if (current === r) {
+    renderClaims();
+    renderSummary();
+  }
+}
+
+function reviewBox(c) {
+  const stop = (fn) => (e) => {
+    e.stopPropagation();
+    fn?.(e);
+  };
+  const d = c.review?.decision;
+  const editing = editingId === c.id;
+  const btn = (decision, label) =>
+    el(`button.rv-btn.rv-${decision}` + (d === decision ? '.on' : ''), {
+      type: 'button',
+      onclick: stop(() => {
+        if (decision === 'edited') {
+          editingId = c.id;
+          if (!drafts.has(c.id)) drafts.set(c.id, suggestionOf(c));
+          renderClaims();
+        } else decide(c, decision);
+      }),
+    }, label);
+
+  const body = editing
+    ? el('div.rv-edit', { onclick: stop() },
+        el('textarea.rv-text', {
+          rows: 3,
+          dataset: { claim: c.id },
+          oninput: (e) => drafts.set(c.id, e.target.value),
+          onkeydown: (e) => e.stopPropagation(),
+        }, drafts.get(c.id) ?? suggestionOf(c)),
+        el('div.rv-actions', {},
+          el('button.primary.small', {
+            type: 'button',
+            onclick: stop(() => {
+              const text = (drafts.get(c.id) ?? '').trim();
+              editingId = null;
+              drafts.delete(c.id);
+              decide(c, 'edited', { suggestion: text });
+            }),
+          }, 'Save'),
+          el('button.link', {
+            type: 'button',
+            onclick: stop(() => {
+              editingId = null;
+              drafts.delete(c.id);
+              renderClaims();
+            }),
+          }, 'Cancel'),
+        ),
+      )
+    : suggestionOf(c)
+      ? el('div.rv-suggestion', {}, suggestionOf(c))
+      : null;
+
+  return el('div.review' + (d ? `.d-${d}` : ''), {},
+    el('div.rv-head', {},
+      el('span.rv-label', {}, d === 'edited' ? 'Suggestion · edited by judge' : 'Suggestion'),
+      d ? el(`span.rv-badge.rv-${d}`, {}, DECISION_LABEL[d]) : null,
+    ),
+    body,
+    el('div.rv-buttons', {},
+      btn('approved', '✓ Approve'),
+      btn('rejected', '✕ Reject'),
+      btn('edited', '✎ Edit'),
+    ),
   );
 }
 
@@ -644,6 +757,8 @@ function tooltipSection(c) {
       el('span.tt-verdict', {}, VERDICT_LABEL[a.verdict]),
     ),
     el('div.tt-headline', {}, a.headline),
+    c.review ? el(`div.tt-decision.rv-${c.review.decision}`, {}, `Judge: ${DECISION_LABEL[c.review.decision]}`) : null,
+    suggestionOf(c) ? el('div.tt-suggestion', {}, el('b', {}, 'Suggestion: '), suggestionOf(c)) : null,
     a.pressure_test.length ? el('ul', {}, a.pressure_test.slice(0, 3).map((q) => el('li', {}, q))) : null,
     top ? el('div.tt-source', {}, `${top.relation === 'contradicts' ? 'Contradicted by' : 'See'} ${sourceLabel(c.passages, top.passage_id)}`) : null,
   );

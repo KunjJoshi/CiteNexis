@@ -28,12 +28,32 @@ function makeProvider({ name, label, apiKey, baseURL, model, extraBody = {}, hea
     concurrency: 4,
 
     async generate({ system, parts, schema, maxTokens, signal }) {
-      client ??= new OpenAI({ apiKey, baseURL, maxRetries: 4, defaultHeaders: headers });
-      let completion;
+      client ??= new OpenAI({ apiKey, baseURL, maxRetries: 1, timeout: config.llmTimeoutMs, defaultHeaders: headers });
+
+      // Streamed, so the connection never sits silent while the model works. If nothing arrives
+      // for llmIdleMs (no reasoning, no text), the request is abandoned instead of hanging.
+      const idle = new AbortController();
+      const onAbort = () => idle.abort(signal.reason);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      let idleTimer;
+      let stalled = false;
+      const kick = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          stalled = true;
+          idle.abort();
+        }, config.llmIdleMs);
+      };
+
+      let content = '';
+      let refusal = '';
+      let finish = null;
       try {
-        completion = await client.chat.completions.create(
+        kick();
+        const stream = await client.chat.completions.create(
           {
             model,
+            stream: true,
             messages: [
               { role: 'system', content: system },
               { role: 'user', content: parts.map((p) => p.text).join('\n\n') },
@@ -46,25 +66,36 @@ function makeProvider({ name, label, apiKey, baseURL, model, extraBody = {}, hea
             ...(config.openaiReasoningEffort ? { reasoning_effort: config.openaiReasoningEffort } : {}),
             ...extraBody,
           },
-          { signal },
+          { signal: idle.signal },
         );
+        for await (const chunk of stream) {
+          kick();
+          // OpenRouter reports upstream failures mid-stream as a chunk with an error object.
+          if (chunk?.error) {
+            throw new ModelError(`${label} error: ${chunk.error.message ?? JSON.stringify(chunk.error)}`);
+          }
+          const choice = chunk.choices?.[0];
+          if (!choice) continue;
+          if (choice.delta?.content) content += choice.delta.content;
+          if (choice.delta?.refusal) refusal += choice.delta.refusal;
+          if (choice.finish_reason) finish = choice.finish_reason;
+        }
       } catch (err) {
+        if (stalled) {
+          throw new ModelError(`${label} stopped responding for ${Math.round(config.llmIdleMs / 1000)} seconds. Try again.`);
+        }
         if (err instanceof OpenAI.NotFoundError && !suggestion) suggestion = await chatModelsForKey();
         throw err;
+      } finally {
+        clearTimeout(idleTimer);
+        signal?.removeEventListener('abort', onAbort);
       }
 
-      // OpenRouter can return HTTP 200 with an error object when the upstream model fails.
-      if (completion?.error) {
-        throw new ModelError(`${label} error: ${completion.error.message ?? JSON.stringify(completion.error)}`);
-      }
-      const choice = completion.choices?.[0];
-      if (!choice) throw new ModelError(`${label} returned no answer.`);
-      if (choice.message?.refusal) throw new ModelError(`The model declined: ${choice.message.refusal}`);
-      if (choice.finish_reason === 'length') {
-        throw new ModelError('The model ran out of output space. Try a shorter document.');
-      }
-      if (choice.finish_reason === 'content_filter') throw new ModelError(`${label} filtered this response.`);
-      return choice.message?.content ?? '';
+      if (refusal) throw new ModelError(`The model declined: ${refusal}`);
+      if (finish === 'length') throw new ModelError('The model ran out of output space. Try a shorter document.');
+      if (finish === 'content_filter') throw new ModelError(`${label} filtered this response.`);
+      if (!content && !finish) throw new ModelError(`${label} returned no answer.`);
+      return content;
     },
 
     describeError(err) {

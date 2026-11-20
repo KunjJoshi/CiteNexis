@@ -10,7 +10,39 @@ import { extractClaims, assessClaim, describeError, assessConcurrency } from './
 import { search, listGuidelines } from './vectorstore.js';
 
 const ANALYSES_DIR = path.join(config.dataDir, 'analyses');
+// The judge's approve / reject / edit decisions live apart from the analysis record, so a review
+// that is still running cannot overwrite them when it saves.
+const DECISIONS_DIR = path.join(config.dataDir, 'decisions');
 fs.mkdirSync(ANALYSES_DIR, { recursive: true });
+fs.mkdirSync(DECISIONS_DIR, { recursive: true });
+
+const DECISIONS = ['approved', 'rejected', 'edited'];
+
+function readDecisions(id) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(DECISIONS_DIR, `${id}.json`), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/** Record the judge's decision on one claim. decision: approved | rejected | edited | null (clear). */
+export function setDecision(id, claimId, { decision, suggestion, note }) {
+  if (!getAnalysis(id)) return null;
+  if (decision != null && !DECISIONS.includes(decision)) throw new Error('Unknown decision.');
+  const all = readDecisions(id);
+  if (decision == null) delete all[claimId];
+  else {
+    all[claimId] = {
+      decision,
+      suggestion: typeof suggestion === 'string' ? suggestion.slice(0, 5000) : all[claimId]?.suggestion,
+      note: typeof note === 'string' ? note.slice(0, 5000) : all[claimId]?.note,
+      decidedAt: new Date().toISOString(),
+    };
+  }
+  fs.writeFileSync(path.join(DECISIONS_DIR, `${id}.json`), JSON.stringify(all));
+  return all[claimId] ?? null;
+}
 
 // A review still marked "running" at startup was cut off when the server last stopped.
 for (const f of fs.readdirSync(ANALYSES_DIR).filter((n) => n.endsWith('.json'))) {
@@ -182,6 +214,7 @@ export function listAnalyses() {
           title: a.summary?.title,
           stats: stats(a.claims),
           checked: a.claims.filter((c) => c.highlight).length,
+          decided: Object.keys(readDecisions(a.id)).length,
         };
       } catch {
         return null;
@@ -195,7 +228,10 @@ export function getAnalysis(id) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const file = path.join(ANALYSES_DIR, `${id}.json`);
   if (!fs.existsSync(file)) return null;
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const a = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const decisions = readDecisions(id);
+  for (const c of a.claims) c.review = decisions[c.id] ?? null;
+  return a;
 }
 
 export function deleteAnalysis(id) {
@@ -203,5 +239,6 @@ export function deleteAnalysis(id) {
   const file = path.join(ANALYSES_DIR, `${id}.json`);
   if (!fs.existsSync(file)) return false;
   fs.unlinkSync(file);
+  fs.rmSync(path.join(DECISIONS_DIR, `${id}.json`), { force: true });
   return true;
 }

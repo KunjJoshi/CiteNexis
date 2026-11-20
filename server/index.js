@@ -4,7 +4,7 @@ import multer from 'multer';
 import { config, ROOT } from './config.js';
 import { extractDocument, UnsupportedFileError } from './extract.js';
 import { addGuideline, deleteGuideline, listGuidelines } from './vectorstore.js';
-import { listAnalyses, getAnalysis, deleteAnalysis, stats } from './analyze.js';
+import { listAnalyses, getAnalysis, deleteAnalysis, stats, setDecision } from './analyze.js';
 import { embeddingSpace } from './embeddings.js';
 import { startReview, subscribe, cancelReview } from './jobs.js';
 import { modelLabel, provider } from './llm/index.js';
@@ -105,6 +105,17 @@ app.get('/api/analyses/:id/stream', (req, res) => {
   if (!found) return res.status(404).json({ error: 'This review is not running.' });
   if (typeof found === 'function') unsubscribe = found;
   req.on('close', () => unsubscribe?.());
+});
+
+// The judge's decision on one claim: { decision: 'approved'|'rejected'|'edited'|null, suggestion?, note? }
+app.put('/api/analyses/:id/claims/:claimId/review', (req, res) => {
+  try {
+    const review = setDecision(req.params.id, req.params.claimId, req.body ?? {});
+    if (review === null && req.body?.decision != null) return res.status(404).json({ error: 'Not found.' });
+    res.json({ review });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 app.post('/api/analyses/:id/cancel', (req, res) => {
