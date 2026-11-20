@@ -46,6 +46,7 @@ async function api(path, opts = {}) {
 let current = null; // { id, name, text, pageOffsets, summary, claims: [], status, error, warning, progress }
 let filter = 'all';
 let selectedId = null;
+let docTab = 'motion'; // 'motion' | 'summary'
 let editingId = null; // claim whose suggestion the judge is editing
 const drafts = new Map(); // claimId -> unsaved edited suggestion
 let modelName = 'the model';
@@ -493,6 +494,11 @@ function renderSummary() {
 
 function renderDocument() {
   const doc = $('#document');
+  const summaryEl = $('#motion-summary');
+  doc.hidden = docTab !== 'motion';
+  summaryEl.hidden = docTab !== 'summary';
+  for (const b of $('#doc-tabs').children) b.classList.toggle('active', b.dataset.tab === docTab);
+  if (docTab === 'summary') renderMotionSummary();
   doc.className = `document filter-${filter}`;
   if (!current?.text) {
     doc.replaceChildren();
@@ -580,7 +586,7 @@ function claimCard(c) {
           el('span.verdict', {}, a ? VERDICT_LABEL[a.verdict] : c.error ? 'Check failed' : 'Checking'),
         ),
         el('div.claim-headline', {}, a?.headline ?? c.error ?? c.claim),
-        el('div.claim-quote', {}, `“${c.quote}”`),
+        a && c.id !== selectedId ? null : el('div.claim-quote', {}, `“${c.quote}”`),
         c.span ? null : el('div.not-found', {}, 'Could not locate this exact wording in the document.'),
       ),
     ),
@@ -588,6 +594,63 @@ function claimCard(c) {
     a ? claimDetail(c) : null,
   );
 }
+
+// ---- motion summary tab -----------------------------------------------------------------
+
+function openClaim(id) {
+  docTab = 'motion';
+  selectedId = null;
+  selectClaim(id, { scrollDocument: true, scrollList: true });
+}
+
+function issueItem(c) {
+  const a = c.assessment;
+  return el(`li.issue.h-${highlightOf(c)}`, { onclick: () => openClaim(c.id), tabindex: 0, title: 'Show in the motion' },
+    el('span.issue-score', {}, a ? String(a.score) : '…'),
+    el('div', {},
+      el('div.issue-headline', {}, a?.headline ?? c.claim),
+      suggestionOf(c) ? el('div.issue-suggestion', {}, suggestionOf(c)) : null,
+    ),
+    c.review ? el(`span.rv-badge.rv-${c.review.decision}`, {}, DECISION_LABEL[c.review.decision]) : null,
+  );
+}
+
+function renderMotionSummary() {
+  const s = current?.summary;
+  const box = $('#motion-summary');
+  if (!s) {
+    box.replaceChildren(el('div.ms-empty', {}, el('span.spinner'), ' The summary appears once the motion has been read.'));
+    return;
+  }
+  const byScore = (x, y) => (x.assessment?.score ?? 101) - (y.assessment?.score ?? 101);
+  const red = current.claims.filter((c) => highlightOf(c) === 'red').sort(byScore);
+  const yellow = current.claims.filter((c) => highlightOf(c) === 'yellow').sort(byScore);
+  const n = counts();
+  box.replaceChildren(
+    el('h2.ms-title', {}, s.title || current.name),
+    el('div.ms-facts', {},
+      s.movingParty ? el('div', {}, el('b', {}, 'Moving party'), s.movingParty) : null,
+      s.reliefSought ? el('div', {}, el('b', {}, 'Relief sought'), s.reliefSought) : null,
+    ),
+    el('h3', {}, 'Overview'),
+    s.overview
+      ? el('p.ms-overview', {}, s.overview)
+      : el('p.ms-muted', {}, 'No overview for this review. Reviews run before this update have none; run the motion again to get one.'),
+    s.keyArguments?.length ? [el('h3', {}, 'Arguments made'), el('ol.ms-args', {}, s.keyArguments.map((t) => el('li', {}, t)))] : null,
+    el('h3', {}, 'Where the motion stands'),
+    el('p.ms-muted', {},
+      `${n.total} claims checked: ${n.red} red, ${n.yellow} yellow, ${n.clear} clear. Average support score ${n.avg}. You have decided ${n.decided} of ${n.total}.`),
+    red.length ? [el('h3.ms-red', {}, `Issues for the court (${red.length})`), el('ul.issues', {}, red.map(issueItem))] : null,
+    yellow.length ? [el('h3.ms-yellow', {}, `Needs verification (${yellow.length})`), el('ul.issues', {}, yellow.map(issueItem))] : null,
+  );
+}
+
+$('#doc-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]');
+  if (!b || b.dataset.tab === docTab) return;
+  docTab = b.dataset.tab;
+  renderDocument();
+});
 
 // ---- judge review: approve / reject / edit ---------------------------------------------
 

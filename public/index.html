@@ -70,7 +70,14 @@
       <section class="view" id="analysis-view" hidden>
         <div class="summary" id="summary"></div>
         <div class="workspace">
-          <article class="document" id="document" aria-label="Motion text"></article>
+          <div class="doc-pane">
+            <div class="doc-tabs" id="doc-tabs" role="tablist">
+              <button data-tab="motion" class="active" role="tab">Motion</button>
+              <button data-tab="summary" role="tab">Summary</button>
+            </div>
+            <article class="document" id="document" aria-label="Motion text"></article>
+            <article class="motion-summary" id="motion-summary" aria-label="Motion summary" hidden></article>
+          </div>
           <aside class="claims">
             <div class="claims-head">
               <h2>Claims</h2>

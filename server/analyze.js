@@ -114,6 +114,8 @@ export async function analyzeMotion(motion, emit, { signal, id = crypto.randomUU
       title: extracted.motion_title,
       movingParty: extracted.moving_party,
       reliefSought: extracted.relief_sought,
+      overview: extracted.overview,
+      keyArguments: extracted.key_arguments,
       // Only report embedded instructions that really appear in the motion; models sometimes
       // echo their own instructions here.
       embeddedInstructions:
