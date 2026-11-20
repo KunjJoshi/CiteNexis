@@ -940,6 +940,33 @@ $('#filters').addEventListener('click', (e) => {
   renderDocument();
 });
 
+function initFontScaler() {
+  const SIZES = [14, 15.5, 17, 19, 21.5];
+  let currentIdx = parseInt(localStorage.getItem('doc_font_idx') ?? '1', 10);
+  if (isNaN(currentIdx) || currentIdx < 0 || currentIdx >= SIZES.length) currentIdx = 1;
+
+  function applySize() {
+    const sz = SIZES[currentIdx];
+    document.documentElement.style.setProperty('--doc-font-size', `${sz}px`);
+    localStorage.setItem('doc_font_idx', String(currentIdx));
+    const resetBtn = $('#font-reset');
+    if (resetBtn) resetBtn.textContent = currentIdx === 1 ? '100%' : `${Math.round((sz / 15.5) * 100)}%`;
+  }
+
+  $('#font-dec')?.addEventListener('click', () => {
+    if (currentIdx > 0) { currentIdx--; applySize(); }
+  });
+  $('#font-inc')?.addEventListener('click', () => {
+    if (currentIdx < SIZES.length - 1) { currentIdx++; applySize(); }
+  });
+  $('#font-reset')?.addEventListener('click', () => {
+    currentIdx = 1;
+    applySize();
+  });
+
+  applySize();
+}
+
 api('/api/config').then((c) => {
   modelName = c.model.split(': ').pop() || c.model;
   if (c.thresholds) thresholds = c.thresholds;
@@ -954,3 +981,4 @@ loadAnalyses();
 const linked = location.hash.match(/^#review\/([0-9a-f-]{36})$/);
 navigate(linked ? linked[1] : null, { push: false });
 initTour();
+initFontScaler();

@@ -93,9 +93,16 @@
         <div class="summary" id="summary"></div>
         <div class="workspace">
           <div class="doc-pane">
-            <div class="doc-tabs" id="doc-tabs" role="tablist">
-              <button data-tab="motion" class="active" role="tab">Motion</button>
-              <button data-tab="summary" role="tab">Summary</button>
+            <div class="doc-tabs-bar">
+              <div class="doc-tabs" id="doc-tabs" role="tablist">
+                <button data-tab="motion" class="active" role="tab">Motion</button>
+                <button data-tab="summary" role="tab">Summary</button>
+              </div>
+              <div class="font-scaler" role="group" aria-label="Adjust document font size">
+                <button id="font-dec" class="font-btn" title="Decrease font size" aria-label="Decrease font size">A−</button>
+                <button id="font-reset" class="font-btn font-reset" title="Reset font size" aria-label="Reset font size">100%</button>
+                <button id="font-inc" class="font-btn" title="Increase font size" aria-label="Increase font size">A+</button>
+              </div>
             </div>
             <article class="document" id="document" aria-label="Motion text"></article>
             <article class="motion-summary" id="motion-summary" aria-label="Motion summary" hidden></article>
