@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { pageAt } from './extract.js';
 import { locateQuote, normalizeWithMap } from './locate.js';
-import { extractClaims, assessClaim, describeError, assessConcurrency } from './llm/index.js';
+import { reviewerFor, modelInfo } from './llm/index.js';
 import { search, listGuidelines } from './vectorstore.js';
 
 const ANALYSES_DIR = path.join(config.dataDir, 'analyses');
@@ -79,12 +79,15 @@ async function pool(items, size, worker) {
 /**
  * @param {{ name: string, pages: string[], text: string, pageOffsets: number[] }} motion
  * @param {(event: object) => void} emit
+ * @param {{ provider: object, model?: string, signal?: AbortSignal, id?: string }} options  provider and model: from resolveProvider()
  */
-export async function analyzeMotion(motion, emit, { signal, id = crypto.randomUUID() } = {}) {
+export async function analyzeMotion(motion, emit, { provider, model, signal, id = crypto.randomUUID() }) {
+  const reviewer = reviewerFor(provider, model);
   const record = {
     id,
     name: motion.name,
     createdAt: new Date().toISOString(),
+    model: modelInfo(provider, model),
     text: motion.text,
     pageOffsets: motion.pageOffsets,
     guidelines: listGuidelines().map((g) => ({ id: g.id, title: g.title })),
@@ -98,7 +101,14 @@ export async function analyzeMotion(motion, emit, { signal, id = crypto.randomUU
 
   // Save right away so the review is listed (and reopenable) before the model has answered.
   save();
-  send({ type: 'document', name: motion.name, text: motion.text, pageOffsets: motion.pageOffsets, createdAt: record.createdAt });
+  send({
+    type: 'document',
+    name: motion.name,
+    text: motion.text,
+    pageOffsets: motion.pageOffsets,
+    createdAt: record.createdAt,
+    model: record.model,
+  });
 
   if (!record.guidelines.length) {
     send({ type: 'warning', message: 'The guideline library is empty, so every claim will come back unverified. Add guidelines first for a meaningful check.' });
@@ -106,7 +116,7 @@ export async function analyzeMotion(motion, emit, { signal, id = crypto.randomUU
 
   try {
     send({ type: 'status', stage: 'extract', message: 'Reading the motion and identifying claims…' });
-    const extracted = await extractClaims(motion.text, { signal });
+    const extracted = await reviewer.extractClaims(motion.text, { signal });
 
     const norm = normalizeWithMap(motion.text);
     let cursor = 0;
@@ -145,12 +155,12 @@ export async function analyzeMotion(motion, emit, { signal, id = crypto.randomUU
 
     send({ type: 'status', stage: 'assess', message: `Checking ${record.claims.length} claims against the guideline library…` });
 
-    await pool(record.claims, assessConcurrency, async (claim) => {
+    await pool(record.claims, reviewer.concurrency, async (claim) => {
       if (signal?.aborted) return;
       try {
         const queries = [...new Set([claim.claim, ...claim.searchQueries])];
         claim.passages = await search(queries);
-        claim.assessment = await assessClaim({
+        claim.assessment = await reviewer.assessClaim({
           motionText: motion.text,
           claim,
           passages: claim.passages,
@@ -159,7 +169,7 @@ export async function analyzeMotion(motion, emit, { signal, id = crypto.randomUU
         claim.highlight = highlightFor(claim.assessment);
       } catch (err) {
         if (signal?.aborted) return;
-        claim.error = describeError(err);
+        claim.error = reviewer.describeError(err);
         claim.highlight = 'yellow';
       }
       save();
@@ -180,7 +190,7 @@ export async function analyzeMotion(motion, emit, { signal, id = crypto.randomUU
   } catch (err) {
     record.status = signal?.aborted ? 'cancelled' : 'failed';
     record.stage = 'done';
-    record.error = signal?.aborted ? null : describeError(err);
+    record.error = signal?.aborted ? null : reviewer.describeError(err);
     save();
     send(record.error ? { type: 'error', message: record.error } : { type: 'done', stats: stats(record.claims), cancelled: true });
   }

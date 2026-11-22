@@ -6,7 +6,8 @@ import { analyzeMotion } from './analyze.js';
 const jobs = new Map(); // id -> { events, listeners, controller, done }
 const KEEP_FINISHED_MS = 10 * 60 * 1000;
 
-export function startReview(motion) {
+/** provider and model: what to review with, from resolveProvider() */
+export function startReview(motion, { provider, model }) {
   const id = crypto.randomUUID();
   const job = { events: [], listeners: new Set(), controller: new AbortController(), done: false };
   jobs.set(id, job);
@@ -15,7 +16,7 @@ export function startReview(motion) {
     job.events.push(event);
     for (const listener of job.listeners) listener(event);
   };
-  analyzeMotion(motion, emit, { id, signal: job.controller.signal })
+  analyzeMotion(motion, emit, { id, provider, model, signal: job.controller.signal })
     .catch((err) => emit({ analysisId: id, type: 'error', message: err.message }))
     .finally(() => {
       job.done = true;

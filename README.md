@@ -25,11 +25,17 @@ npm test
 |---|---|---|---|---|
 | **OpenAI** | Paid, per use (default model `gpt-5-mini`) | Sent to OpenAI | Good and fast (claims checked in parallel) | `OPENAI_API_KEY` from [platform.openai.com](https://platform.openai.com/api-keys) |
 | **OpenRouter** | Paid, per use (default `openai/gpt-5-mini`) | Sent to OpenRouter and the model's vendor | Good and fast; one key for many vendors' models | `OPENROUTER_API_KEY` from [openrouter.ai](https://openrouter.ai/keys). An `sk-or-` key in `OPENAI_API_KEY` is detected too |
-| **Ollama** (default) | Free | Runs on your computer; nothing is sent anywhere | Depends on the model. Small models find the right rule but score unevenly. Use 8B or larger. About 1–2 minutes per claim on a laptop | Install [Ollama](https://ollama.com), then `ollama pull qwen3:8b` |
+| **Ollama** (default) | Free | Runs on your computer; nothing is sent anywhere | Depends on the model. Small models find the right rule but score unevenly. Use 8B or larger. About 1–2 minutes per claim on a laptop | Install [Ollama](https://ollama.com), then `ollama pull <model>` |
 | **Gemini** | Free tier | Sent to Google, which may use free-tier data to improve its products. Not for confidential filings | Good. Paced to the free tier's per-minute limit | Free key from [AI Studio](https://aistudio.google.com/apikey) → `GEMINI_API_KEY` |
 | **Claude** | Paid | Sent to Anthropic | Best, and fastest (claims checked in parallel) | `ANTHROPIC_API_KEY` |
 
-The provider is chosen automatically from whichever key is set (OpenRouter, then OpenAI, then Claude, then Gemini, then Ollama). You can also set `LLM_PROVIDER`. The model in use is shown in the top bar.
+Every provider with a key is offered, and so is Ollama, which needs no key. OpenAI is always listed: without `OPENAI_API_KEY` its card is greyed out and says how to add the key. You pick one per review on the upload page, above the drop zone. A typical setup has both OpenAI, for speed, and Ollama, for filings that must not leave the machine. The Ollama card has a dropdown of every model you've pulled (`ollama pull <name>`). Embedding-only models are left out. If Ollama isn't running or no model is pulled yet, the card says so and how to fix it. Each review records which model checked it, and the review header shows it.
+
+The default choice is the first provider with a key (OpenRouter, then OpenAI, then Claude, then Gemini), otherwise Ollama. Set `LLM_PROVIDER` to change it. The browser remembers each viewer's last pick.
+
+### Deploying (Render)
+
+`render.yaml` builds the Dockerfile. Set a model key such as `OPENAI_API_KEY` in the service's environment. There is no sign-in, so anyone with the URL can use the app. Ollama is not available there, so the local model is shown as unavailable.
 
 To try it, add `samples/ashford-local-rules.txt` to the guideline library, then review `samples/motion-to-dismiss.txt`. That motion has deliberate errors: a wrong service deadline, a misstated dismissal standard, and a meet-and-confer exemption that doesn't exist.
 
@@ -57,14 +63,15 @@ Motion (PDF/TXT) ─► extract text ─► Claude: list claims (verbatim quote,
 
 | Path | Purpose |
 |---|---|
-| `server/index.js` | Express API: guideline upload/list/delete, run a review (streams NDJSON progress), saved reviews |
+| `server/index.js` | Starts the server |
+| `server/app.js` | Express API: guideline upload/list/delete, available models, run a review (streams NDJSON progress), saved reviews |
 | `server/extract.js` | PDF (unpdf) and text extraction, page by page |
 | `server/chunk.js` | Paragraph- and heading-aware chunking with overlap |
 | `server/embeddings.js` | Voyage or local embeddings |
 | `server/vectorstore.js` | LanceDB table, full-text index, hybrid search |
 | `server/llm/prompts.js` | Prompts, JSON schemas, and output validation for claim extraction and assessment |
 | `server/llm/{openai,anthropic,gemini,ollama}.js` | One adapter per model provider |
-| `server/llm/index.js` | Picks the provider and runs the two tasks |
+| `server/llm/index.js` | Which providers are offered and the default; runs the two tasks on the provider a review picked |
 | `server/locate.js` | Finds each quoted claim in the original text (exact, normalized, whitespace-insensitive, then fuzzy) |
 | `server/analyze.js` | The pipeline and highlight thresholds |
 | `public/` | The single-page UI (no build step) |

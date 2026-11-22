@@ -18,20 +18,26 @@ const STEPS_UPLOAD = [
     placement: 'right',
   },
   {
+    target: '#model-picker',
+    title: '2. Choose the AI model',
+    text: 'Pick which AI checks the claims. Cloud models such as OpenAI are fast, but the motion is sent to that company. The local model runs through Ollama on the computer hosting Motion Review, so nothing leaves it, but it is slower.',
+    placement: 'bottom',
+  },
+  {
     target: '#motion-drop',
-    title: '2. Review a Motion',
+    title: '3. Review a Motion',
     text: 'Drop the motion to review here or paste its text below. The AI extracts claims, retrieves matching guideline passages, assigns confidence scores, and flags discrepancies.',
     placement: 'bottom',
   },
   {
     target: '#analysis-list',
-    title: '3. Saved Reviews History',
+    title: '4. Saved Reviews History',
     text: 'All reviews are saved automatically and can be reopened or shared anytime. Reviews run asynchronously so you can navigate freely.',
     placement: 'right',
   },
   {
     target: '.upload-card .paste',
-    title: '4. Quick Test with Samples',
+    title: '5. Quick Test with Samples',
     text: 'Tip: Add "samples/ashford-local-rules.txt" to guidelines, then test "samples/motion-to-dismiss.txt" to see red flags (contradictions) and yellow warnings in action!',
     placement: 'top',
   },
@@ -162,8 +168,8 @@ function renderStep() {
   }
 
   const targetEl = document.querySelector(step.target);
-  if (!targetEl) {
-    // If target not present, jump to next or previous
+  if (!targetEl || targetEl.closest('[hidden]')) {
+    // If target not present or not shown, jump to next or previous
     if (currentStep < activeSteps.length - 1) {
       currentStep++;
       renderStep();
