@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Motion Review</title>
+  <link rel="icon" type="image/jpeg" href="/favicon.jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet" />
@@ -11,21 +12,35 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <a href="/" class="brand" id="brand-home" title="Return to homepage / new review" aria-label="Motion Review - Homepage">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 21h14M7 8l-4 7a4 4 0 0 0 8 0L7 8Zm10 0-4 7a4 4 0 0 0 8 0l-4-7ZM4 6h16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <div class="brand-text">
-        <div class="brand-title">Motion Review <span class="badge">for Judges</span></div>
-        <div class="brand-desc">Fact-checks every claim in a motion against your court's rules and guidelines, then scores and flags the ones that need a closer look.</div>
+        <div class="brand-title">Motion Review</div>
+        <div class="brand-desc">Checks motion claims against court rules and flags what needs review.</div>
       </div>
+    </a>
+    <div class="topbar-actions">
+      <button class="model-pill" id="model-pill" type="button" title="Model for the next review. Click to change." hidden>
+        <span class="meta-dot" aria-hidden="true"></span><span id="model-pill-text"></span>
+      </button>
+      <button class="tour-btn" id="tour-btn" type="button" title="Start guided hint tour & walkthrough" aria-label="Start guided hint tour">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+      </button>
     </div>
-    <div class="topbar-meta" id="meta"></div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
       <section>
         <div class="section-head">
-          <h2>Guideline library</h2>
+          <div class="section-title-wrap">
+            <h2>Guideline library</h2>
+            <button class="help-hint-btn" data-tour-target="#guideline-drop" type="button" title="How the guideline library works">?</button>
+          </div>
           <span class="count" id="guideline-count">0</span>
         </div>
         <p class="hint">Rules, standing orders, statutes, and other references that claims are checked against.</p>
@@ -39,19 +54,33 @@
 
       <section>
         <div class="section-head">
-          <h2>Reviews</h2>
+          <div class="section-title-wrap">
+            <h2>Reviews</h2>
+            <button class="help-hint-btn" data-tour-target="#analysis-list" type="button" title="How saved reviews work">?</button>
+          </div>
           <button class="link" id="new-review">+ New review</button>
         </div>
         <ul class="doc-list" id="analysis-list"></ul>
       </section>
+
+      <footer class="sidebar-footer">
+        Made with <span class="heart" aria-hidden="true">♥</span> for judges
+      </footer>
     </aside>
 
     <main id="main">
       <!-- Upload view -->
       <section class="view" id="upload-view">
         <div class="upload-card">
-          <h1>Review a motion</h1>
+          <div class="heading-with-help">
+            <h1>Review a motion</h1>
+            <button class="help-hint-btn" data-tour-target="#motion-drop" type="button" title="How to review a motion">?</button>
+          </div>
           <p class="lede">Each claim in the motion is extracted, checked against the guideline library, and scored. Claims that need a closer look are highlighted in <mark class="swatch red">red</mark> or <mark class="swatch yellow">yellow</mark>.</p>
+          <fieldset class="model-picker" id="model-picker" hidden>
+            <legend>AI model</legend>
+            <div class="model-options" id="model-options"></div>
+          </fieldset>
           <label class="dropzone" id="motion-drop">
             <input type="file" id="motion-input" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M12 18v-6m-3 3 3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -62,7 +91,7 @@
             <textarea id="motion-text" rows="10" placeholder="Paste the motion text…"></textarea>
             <button class="primary" id="paste-run">Check pasted text</button>
           </details>
-          <p class="disclaimer">Scores show how well the uploaded guidelines support each claim. They are a starting point for review, not a ruling, and the model can be wrong. Verify the cited passages before relying on them.</p>
+          <p class="disclaimer">Scores show how well the uploaded guidelines support each claim (Red: score &lt; 40, Yellow: 40–74, Clear: ≥ 75). They are a starting point for review, not a ruling, and the model can be wrong. Verify the cited passages before relying on them.</p>
         </div>
       </section>
 
@@ -71,16 +100,26 @@
         <div class="summary" id="summary"></div>
         <div class="workspace">
           <div class="doc-pane">
-            <div class="doc-tabs" id="doc-tabs" role="tablist">
-              <button data-tab="motion" class="active" role="tab">Motion</button>
-              <button data-tab="summary" role="tab">Summary</button>
+            <div class="doc-tabs-bar">
+              <div class="doc-tabs" id="doc-tabs" role="tablist">
+                <button data-tab="motion" class="active" role="tab">Motion</button>
+                <button data-tab="summary" role="tab">Summary</button>
+              </div>
+              <div class="font-scaler" role="group" aria-label="Adjust document font size">
+                <button id="font-dec" class="font-btn" title="Decrease font size" aria-label="Decrease font size">A−</button>
+                <button id="font-reset" class="font-btn font-reset" title="Reset font size" aria-label="Reset font size">100%</button>
+                <button id="font-inc" class="font-btn" title="Increase font size" aria-label="Increase font size">A+</button>
+              </div>
             </div>
             <article class="document" id="document" aria-label="Motion text"></article>
             <article class="motion-summary" id="motion-summary" aria-label="Motion summary" hidden></article>
           </div>
           <aside class="claims">
             <div class="claims-head">
-              <h2>Claims</h2>
+              <div class="section-title-wrap">
+                <h2>Claims</h2>
+                <button class="help-hint-btn" data-tour-target="#claim-list" type="button" title="How claims and decisions work">?</button>
+              </div>
               <div class="flag-nav" id="flag-nav"></div>
               <div class="filters" role="tablist" id="filters">
                 <button data-filter="all" class="active">All</button>

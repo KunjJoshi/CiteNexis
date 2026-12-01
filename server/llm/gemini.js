@@ -85,7 +85,10 @@ async function call({ system, text, schema, maxTokens, signal }) {
 
 export const geminiProvider = {
   name: 'gemini',
+  label: 'Gemini',
+  about: 'Sent to Google, which may use free-tier data to improve its products. Not for confidential filings.',
   model: config.geminiModel,
+  configured: Boolean(config.geminiApiKey),
   fullMotionInAssessments: true,
   concurrency: 2,
 

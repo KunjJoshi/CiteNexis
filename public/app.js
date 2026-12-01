@@ -1,4 +1,5 @@
 import { buildSegments, highlightOf, SEVERITY } from './segments.js';
+import { initTour } from './tour.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -49,11 +50,16 @@ let selectedId = null;
 let docTab = 'motion'; // 'motion' | 'summary'
 let editingId = null; // claim whose suggestion the judge is editing
 const drafts = new Map(); // claimId -> unsaved edited suggestion
-let modelName = 'the model';
+let models = []; // from /api/models: { id, label, model, choices?, about, local, default, available, reason }
+let chosenModel = null; // id of the model the next review uses
+let thresholds = { redBelow: 40, yellowBelow: 75 };
 // Keep elapsed-time counters ticking without re-rendering.
 setInterval(() => {
   for (const n of document.querySelectorAll('.elapsed')) n.textContent = elapsed();
 }, 1000);
+
+/** The model a review was run with, for progress messages. */
+const modelOf = (r) => r?.model?.model ?? 'the model';
 
 function elapsed() {
   const from = current?.stage === 'assess' ? current.assessStartedAt ?? current.startedAt : current?.startedAt;
@@ -228,6 +234,7 @@ async function navigate(id, { push = true } = {}) {
   selectedId = null;
   const hash = id && !id.startsWith('upload-') ? `#review/${id}` : '';
   if (push && location.hash !== hash) history.pushState(null, '', hash || location.pathname);
+  if (!id) loadModels();
   renderSidebar();
   if (id && !records.has(id)) {
     try {
@@ -258,12 +265,159 @@ function showUpload() {
   navigate(null);
 }
 
+// ---- model picker ----------------------------------------------------------------------
+
+const MODEL_KEY = 'motion_review_model';
+const VARIANTS_KEY = 'motion_review_model_variants';
+
+function loadVariants() {
+  try {
+    return JSON.parse(localStorage.getItem(VARIANTS_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+const variants = loadVariants(); // provider id -> the model picked among its choices (Ollama's installed models)
+
+/** The model a provider will run: the picked one if it is still installed, else the server's default. */
+const variantOf = (m) => (m.choices?.includes(variants[m.id]) ? variants[m.id] : m.model);
+
+function pickVariant(id, model) {
+  variants[id] = model;
+  try {
+    localStorage.setItem(VARIANTS_KEY, JSON.stringify(variants));
+  } catch {
+    // Not remembered in this browser.
+  }
+  pickModel(id);
+}
+
+function savedModel() {
+  try {
+    return localStorage.getItem(MODEL_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Load the models this server offers, and whether each is usable right now. */
+async function loadModels() {
+  try {
+    models = await api('/api/models');
+  } catch {
+    return; // Keep the last list. The server rejects an unusable choice with a clear message anyway.
+  }
+  const usable = (id) => models.some((m) => m.id === id && m.available);
+  const fallback = models.find((m) => m.default)?.id;
+  // Keep the current pick while it works, then this browser's last pick, the server default, anything usable.
+  chosenModel =
+    [chosenModel, savedModel(), fallback].find((id) => id && usable(id)) ?? models.find((m) => m.available)?.id ?? fallback ?? null;
+  renderModels();
+}
+
+function pickModel(id) {
+  chosenModel = id;
+  try {
+    localStorage.setItem(MODEL_KEY, id);
+  } catch {
+    // Not remembered in this browser; the pick still applies until reload.
+  }
+  renderModels();
+}
+
+/** A small warning-triangle icon (SVG, built with DOM calls since el() makes HTML elements). */
+function alertIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('mo-alert');
+  for (const d of ['M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z', 'M12 9v4', 'M12 17h.01']) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+/** The top-bar pill: which model the next review will use. */
+function renderModelPill() {
+  const pill = $('#model-pill');
+  const m = models.find((x) => x.id === chosenModel && x.available);
+  pill.hidden = !models.length;
+  pill.querySelector('.meta-dot').classList.toggle('off', !m);
+  $('#model-pill-text').textContent = m ? `${m.label} · ${variantOf(m)}` : 'No model available';
+}
+
+function renderModels() {
+  renderModelPill();
+  $('#model-picker').hidden = !models.length;
+  $('#model-options').replaceChildren(
+    ...models.map((m) =>
+      el(`label.model-option${m.available ? '' : '.unavailable'}${m.available && m.id === chosenModel ? '.selected' : ''}`, {},
+        el('input', {
+          type: 'radio',
+          name: 'model',
+          value: m.id,
+          checked: m.id === chosenModel,
+          disabled: !m.available,
+          onchange: () => pickModel(m.id),
+        }),
+        el('span.mo-head', {},
+          el('span.mo-name', {}, m.label),
+          m.choices?.length > 1
+            ? el('select.mo-select', {
+                'aria-label': `${m.label} model`,
+                onchange: (e) => pickVariant(m.id, e.target.value),
+              }, m.choices.map((c) => el('option', { value: c, selected: c === variantOf(m) }, c)))
+            : variantOf(m) ? el('span.mo-model', {}, variantOf(m)) : null,
+          m.local ? el('span.mo-tag', {}, 'Private') : null,
+        ),
+        el('span.mo-about', {}, m.about),
+        m.available
+          ? null
+          : el('span.mo-reason', { role: 'alert' },
+              alertIcon(),
+              el('span', {},
+                m.reason,
+              // Ollama can be started meanwhile; a new API key needs a server restart, so a re-check can't help.
+                m.local ? [' ', el('button.link', { type: 'button', onclick: () => loadModels() }, 'Check again')] : null,
+              ),
+            ),
+      ),
+    ),
+  );
+}
+
+// Coming back to the tab after starting Ollama (or pulling a model) should not need a reload.
+window.addEventListener('focus', () => {
+  if (!current) loadModels();
+});
+
 // ---- running a review -----------------------------------------------------------------
 
 async function runAnalysis(body, name) {
+  const model = models.find((m) => m.id === chosenModel);
+  if (model) {
+    body.append('provider', model.id);
+    body.append('model', variantOf(model));
+  }
   // Show it in the sidebar immediately, before the server has answered.
   const tempId = `upload-${Date.now()}`;
-  const temp = { id: tempId, name, text: '', pageOffsets: [0], claims: [], summary: null, status: 'uploading', progress: 'Uploading and reading the file…', startedAt: Date.now(), createdAt: new Date().toISOString() };
+  const temp = {
+    id: tempId,
+    name,
+    text: '',
+    pageOffsets: [0],
+    claims: [],
+    summary: null,
+    status: 'uploading',
+    progress: 'Uploading and reading the file…',
+    startedAt: Date.now(),
+    createdAt: new Date().toISOString(),
+    model: model && { provider: model.id, label: model.label, model: variantOf(model) },
+  };
   records.set(tempId, temp);
   touch(temp);
   navigate(tempId);
@@ -325,7 +479,7 @@ async function follow(id) {
 function applyEvent(r, ev) {
   switch (ev.type) {
     case 'document':
-      Object.assign(r, { name: ev.name, text: ev.text, pageOffsets: ev.pageOffsets, createdAt: ev.createdAt ?? r.createdAt });
+      Object.assign(r, { name: ev.name, text: ev.text, pageOffsets: ev.pageOffsets, createdAt: ev.createdAt ?? r.createdAt, model: ev.model ?? r.model });
       r.stage = 'extract';
       r.progress = 'Reading the motion and finding claims…';
       break;
@@ -379,13 +533,13 @@ function stepper(r) {
   const failed = r.status === 'failed' || r.status === 'cancelled' || r.status === 'interrupted';
   const steps = [
     { label: 'Upload', detail: 'File received and text extracted' },
-    { label: 'Find claims', detail: `${modelName} reads the whole motion and lists every checkable claim` },
+    { label: 'Find claims', detail: `${modelOf(r)} reads the whole motion and lists every checkable claim` },
     { label: 'Check claims', detail: total ? `${checked} of ${total} checked against the guideline library` : 'Each claim is compared with the most relevant guideline passages' },
     { label: 'Ready', detail: 'Hover a highlight for the reason, click for sources' },
   ];
   const hint = {
     upload: 'Uploading the file and pulling out its text.',
-    extract: `The model is reading the motion. Nothing appears until it finishes listing claims, usually 20–60 seconds.`,
+    extract: 'The model is reading the motion. Nothing appears until it finishes listing claims.',
     assess: 'Claims are scored one by one. Highlights fill in as each result arrives. You can start reading now.',
   }[stage];
 
@@ -465,16 +619,20 @@ function renderSummary() {
   if (!current) return;
   const s = current.summary;
   const n = counts();
-  const stat = (cls, value, label) => el(`div.stat.${cls}`, {}, el('div.n', {}, String(value)), el('div.l', {}, label));
+  const stat = (cls, value, label, sub) =>
+    el(`div.stat.${cls}`, {},
+      el('div.n', {}, String(value)),
+      el('div.l', {}, label),
+      sub ? el('div.sub', {}, sub) : null
+    );
   $('#summary').replaceChildren(
-    el('div', {},
+    el('div.summary-main', {},
       el('h1', {}, s?.title || current.name || 'Reading motion…'),
-      s
-        ? el('div.facts', {},
-            s.movingParty ? el('span', {}, el('b', {}, 'Moving party: '), s.movingParty) : null,
-            s.reliefSought ? el('span', {}, el('b', {}, 'Relief sought: '), s.reliefSought) : null,
-          )
-        : null,
+      el('div.facts', {},
+        s?.movingParty ? el('span', {}, el('b', {}, 'Moving party: '), s.movingParty) : null,
+        s?.reliefSought ? el('span', {}, el('b', {}, 'Relief sought: '), s.reliefSought) : null,
+        current.model ? el('span', {}, el('b', {}, 'Checked by: '), `${current.model.label} · ${current.model.model}`) : null,
+      ),
       stepper(current),
       s?.embeddedInstructions
         ? el('div.banner', {}, el('b', {}, 'The motion contains text aimed at an AI reviewer, which was ignored: '), `“${s.embeddedInstructions}”`)
@@ -483,9 +641,9 @@ function renderSummary() {
       current.error ? el('div.banner', {}, current.error) : null,
     ),
     el('div.stats', {},
-      stat('red', n.red, 'Red'),
-      stat('yellow', n.yellow, 'Yellow'),
-      stat('clear', n.clear, 'Clear'),
+      stat('red', n.red, 'Red', `< ${thresholds.redBelow}`),
+      stat('yellow', n.yellow, 'Yellow', `${thresholds.redBelow}–${thresholds.yellowBelow - 1}`),
+      stat('clear', n.clear, 'Clear', `≥ ${thresholds.yellowBelow}`),
       stat('avg', n.avg, 'Avg score'),
       stat('decided', `${n.decided}/${n.total}`, 'Reviewed'),
     ),
@@ -537,8 +695,8 @@ function renderClaims() {
       list.replaceChildren(
         el('li.loading', {},
           el('span.spinner.large'),
-          el('div', {}, el('strong', {}, `Reading the motion with ${modelName}`)),
-          el('div', {}, 'Finding every claim to check. This usually takes 20–60 seconds.'),
+          el('div', {}, el('strong', {}, `Reading the motion with ${modelOf(current)}`)),
+          el('div', {}, 'Finding every claim to check.'),
           el('div.elapsed', {}, elapsed()),
         ),
         ...[1, 2, 3].map(() => el('li.claim.skeleton', {}, el('div.bar'), el('div.bar.short'))),
@@ -918,6 +1076,10 @@ $('#paste-run').addEventListener('click', () => {
 });
 
 // Running reviews keep going in the background; this only changes the view.
+$('#brand-home')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  navigate(null);
+});
 $('#new-review').addEventListener('click', () => showUpload());
 
 $('#filters').addEventListener('click', (e) => {
@@ -929,11 +1091,46 @@ $('#filters').addEventListener('click', (e) => {
   renderDocument();
 });
 
+function initFontScaler() {
+  const SIZES = [14, 15.5, 17, 19, 21.5];
+  let currentIdx = parseInt(localStorage.getItem('doc_font_idx') ?? '1', 10);
+  if (isNaN(currentIdx) || currentIdx < 0 || currentIdx >= SIZES.length) currentIdx = 1;
+
+  function applySize() {
+    const sz = SIZES[currentIdx];
+    document.documentElement.style.setProperty('--doc-font-size', `${sz}px`);
+    localStorage.setItem('doc_font_idx', String(currentIdx));
+    const resetBtn = $('#font-reset');
+    if (resetBtn) resetBtn.textContent = currentIdx === 1 ? '100%' : `${Math.round((sz / 15.5) * 100)}%`;
+  }
+
+  $('#font-dec')?.addEventListener('click', () => {
+    if (currentIdx > 0) { currentIdx--; applySize(); }
+  });
+  $('#font-inc')?.addEventListener('click', () => {
+    if (currentIdx < SIZES.length - 1) { currentIdx++; applySize(); }
+  });
+  $('#font-reset')?.addEventListener('click', () => {
+    currentIdx = 1;
+    applySize();
+  });
+
+  applySize();
+}
+
 api('/api/config').then((c) => {
-  modelName = c.model.split(': ').pop();
-  $('#meta').textContent = `${c.model} · ${c.embeddings.replace(/^\w+?_/, '')} · red < ${c.thresholds.redBelow} ≤ yellow < ${c.thresholds.yellowBelow}`;
+  if (c.thresholds) thresholds = c.thresholds;
+  if (current) renderSummary();
 });
+// Clicking the model pill goes to the picker on the upload page.
+$('#model-pill').addEventListener('click', async () => {
+  if (current) await navigate(null);
+  $('#model-picker').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+loadModels();
 loadGuidelines();
 loadAnalyses();
 const linked = location.hash.match(/^#review\/([0-9a-f-]{36})$/);
 navigate(linked ? linked[1] : null, { push: false });
+initTour();
+initFontScaler();

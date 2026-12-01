@@ -1,140 +1,15 @@
-import path from 'node:path';
-import express from 'express';
-import multer from 'multer';
-import { config, ROOT } from './config.js';
-import { extractDocument, UnsupportedFileError } from './extract.js';
-import { addGuideline, deleteGuideline, listGuidelines } from './vectorstore.js';
-import { listAnalyses, getAnalysis, deleteAnalysis, stats, setDecision } from './analyze.js';
+// Starts the server. The app itself is in app.js.
+import { config } from './config.js';
+import { createApp } from './app.js';
 import { embeddingSpace } from './embeddings.js';
-import { startReview, subscribe, cancelReview } from './jobs.js';
-import { modelLabel, provider } from './llm/index.js';
+import { listModels } from './llm/index.js';
 
-const app = express();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadBytes } });
-
-app.use(express.json());
-app.use(express.static(path.join(ROOT, 'public')));
-
-const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-
-app.get('/api/config', (_req, res) => {
-  res.json({
-    model: modelLabel,
-    embeddings: embeddingSpace,
-    thresholds: { redBelow: config.redBelow, yellowBelow: config.yellowBelow },
-  });
-});
-
-// ---- guideline library --------------------------------------------------------
-
-app.get('/api/guidelines', (_req, res) => res.json(listGuidelines()));
-
-app.post(
-  '/api/guidelines',
-  upload.array('files', 20),
-  wrap(async (req, res) => {
-    if (!req.files?.length) return res.status(400).json({ error: 'Attach at least one file.' });
-    const added = [];
-    const failed = [];
-    for (const file of req.files) {
-      try {
-        const doc = await extractDocument(file.buffer, file.originalname, file.mimetype);
-        added.push(await addGuideline({ name: file.originalname, title: req.body.title, pages: doc.pages }));
-      } catch (err) {
-        failed.push({ name: file.originalname, error: err.message });
-      }
-    }
-    res.status(added.length ? 201 : 400).json({ added, failed });
-  }),
-);
-
-app.delete(
-  '/api/guidelines/:id',
-  wrap(async (req, res) => {
-    const ok = await deleteGuideline(req.params.id);
-    res.status(ok ? 204 : 404).end();
-  }),
-);
-
-// ---- motion analysis ----------------------------------------------------------
-
-app.get('/api/analyses', (_req, res) => res.json(listAnalyses()));
-
-app.get('/api/analyses/:id', (req, res) => {
-  const a = getAnalysis(req.params.id);
-  if (!a) return res.status(404).json({ error: 'Not found.' });
-  res.json({ ...a, stats: stats(a.claims) });
-});
-
-app.delete('/api/analyses/:id', (req, res) => {
-  res.status(deleteAnalysis(req.params.id) ? 204 : 404).end();
-});
-
-// Starts a review in the background and returns its id right away.
-app.post(
-  '/api/analyses',
-  upload.single('motion'),
-  wrap(async (req, res) => {
-    let motion;
-    if (req.file) {
-      motion = await extractDocument(req.file.buffer, req.file.originalname, req.file.mimetype);
-      motion.name = req.file.originalname;
-    } else if (req.body?.text?.trim()) {
-      motion = await extractDocument(Buffer.from(req.body.text), 'pasted.txt', 'text/plain');
-      motion.name = req.body.name?.trim() || 'Pasted motion';
-    } else {
-      return res.status(400).json({ error: 'Upload a motion (PDF or text) or paste its text.' });
-    }
-    res.status(202).json({ id: startReview(motion) });
-  }),
-);
-
-// Streams a running review's events as newline-delimited JSON (replaying earlier ones first).
-// Disconnecting only stops the stream; the review keeps running.
-app.get('/api/analyses/:id/stream', (req, res) => {
-  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache');
-  let unsubscribe;
-  const found = subscribe(req.params.id, (event) => {
-    if (event === null) {
-      res.end();
-      return;
-    }
-    res.write(`${JSON.stringify(event)}\n`);
-  });
-  if (!found) return res.status(404).json({ error: 'This review is not running.' });
-  if (typeof found === 'function') unsubscribe = found;
-  req.on('close', () => unsubscribe?.());
-});
-
-// The judge's decision on one claim: { decision: 'approved'|'rejected'|'edited'|null, suggestion?, note? }
-app.put('/api/analyses/:id/claims/:claimId/review', (req, res) => {
-  try {
-    const review = setDecision(req.params.id, req.params.claimId, req.body ?? {});
-    if (review === null && req.body?.decision != null) return res.status(404).json({ error: 'Not found.' });
-    res.json({ review });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-app.post('/api/analyses/:id/cancel', (req, res) => {
-  res.status(cancelReview(req.params.id) ? 202 : 404).end();
-});
-
-// ---- errors -------------------------------------------------------------------
-
-app.use((err, _req, res, _next) => {
-  const status = err instanceof UnsupportedFileError || err instanceof multer.MulterError ? 400 : 500;
-  if (status === 500) console.error(err);
-  if (res.headersSent) return res.end();
-  res.status(status).json({ error: err.message });
-});
-
-app.listen(config.port, () => {
-  console.log(`Motion fact-checker running at http://localhost:${config.port}`);
-  console.log(`Model: ${modelLabel} · Embeddings: ${embeddingSpace}`);
-  if (provider.name === 'ollama') {
-    console.log(`Using a local model through Ollama. If it is not installed yet, run: ollama pull ${provider.model}`);
+createApp().listen(config.port, async () => {
+  console.log(`Motion Review running at http://localhost:${config.port}`);
+  console.log(`Embeddings: ${embeddingSpace}`);
+  console.log('Models:');
+  for (const m of await listModels()) {
+    const status = m.available ? '' : ` (unavailable: ${m.reason})`;
+    console.log(`  ${m.default ? '*' : ' '} ${m.label}${m.model ? `: ${m.model}` : ''}${status}`);
   }
 });
