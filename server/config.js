@@ -17,6 +17,9 @@ const openrouterKey =
 export const config = {
   port: Number(env.PORT ?? 3000),
   dataDir: path.resolve(ROOT, env.DATA_DIR ?? 'data'),
+  // Feature flag: have the model propose what the court should do about each claim.
+  // Off by default; the judge decides on each claim themselves.
+  suggestions: /^(1|true|on|yes)$/i.test(env.FEATURE_SUGGESTIONS ?? ''),
 
   // Model provider: "openai", "openrouter", "anthropic" (Claude), "gemini" (free tier), or
   // "ollama" (free, local). Picked automatically from whichever key is set.

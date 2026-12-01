@@ -609,9 +609,9 @@ function issueItem(c) {
     el('span.issue-score', {}, a ? String(a.score) : '…'),
     el('div', {},
       el('div.issue-headline', {}, a?.headline ?? c.claim),
-      suggestionOf(c) ? el('div.issue-suggestion', {}, suggestionOf(c)) : null,
+      reviewTextOf(c) ? el('div.issue-suggestion', {}, reviewTextOf(c)) : null,
     ),
-    c.review ? el(`span.rv-badge.rv-${c.review.decision}`, {}, DECISION_LABEL[c.review.decision]) : null,
+    c.review ? el(`span.rv-badge.rv-${c.review.decision}`, {}, decisionLabel(c.review.decision)) : null,
   );
 }
 
@@ -654,17 +654,31 @@ $('#doc-tabs').addEventListener('click', (e) => {
 
 // ---- judge review: approve / reject / edit ---------------------------------------------
 
-const DECISION_LABEL = { approved: 'Approved', rejected: 'Rejected', edited: 'Edited' };
+// Feature flags from the server (/api/config). With suggestions off, the model proposes nothing:
+// the judge marks each claim correct or incorrect and can add their own note.
+const features = { suggestions: false };
+
+function decisionLabel(d) {
+  return features.suggestions
+    ? { approved: 'Approved', rejected: 'Rejected', edited: 'Edited' }[d]
+    : { approved: 'Correct', rejected: 'Incorrect', edited: 'Note' }[d];
+}
 
 function suggestionOf(c) {
+  if (!features.suggestions) return '';
   return c.review?.decision === 'edited' && c.review.suggestion ? c.review.suggestion : c.assessment?.suggestion || '';
 }
 
-async function decide(c, decision, extra = {}) {
+/** The text shown under a claim: the model's suggestion (flag on) or the judge's own note (flag off). */
+function reviewTextOf(c) {
+  return features.suggestions ? suggestionOf(c) : c.review?.note || '';
+}
+
+async function decide(c, decision, extra = {}, { toggle = true } = {}) {
   const r = current;
   const prev = c.review;
   // Clicking the active decision again clears it.
-  const next = prev?.decision === decision && decision !== 'edited' ? null : decision;
+  const next = toggle && prev?.decision === decision && decision !== 'edited' ? null : decision;
   c.review = next ? { ...prev, decision: next, ...extra, decidedAt: new Date().toISOString() } : null;
   renderClaims();
   renderSummary();
@@ -682,6 +696,7 @@ async function decide(c, decision, extra = {}) {
   if (current === r) {
     renderClaims();
     renderSummary();
+    if (docTab === 'summary') renderDocument();
   }
 }
 
@@ -692,36 +707,43 @@ function reviewBox(c) {
   };
   const d = c.review?.decision;
   const editing = editingId === c.id;
-  const btn = (decision, label) =>
+  const sugg = features.suggestions;
+  const editSeed = () => (sugg ? suggestionOf(c) : c.review?.note || '');
+  const btn = (decision, label, title) =>
     el(`button.rv-btn.rv-${decision}` + (d === decision ? '.on' : ''), {
       type: 'button',
+      title,
       onclick: stop(() => {
         if (decision === 'edited') {
           editingId = c.id;
-          if (!drafts.has(c.id)) drafts.set(c.id, suggestionOf(c));
+          if (!drafts.has(c.id)) drafts.set(c.id, editSeed());
           renderClaims();
         } else decide(c, decision);
       }),
     }, label);
 
+  const save = () => {
+    const text = (drafts.get(c.id) ?? '').trim();
+    editingId = null;
+    drafts.delete(c.id);
+    if (sugg) decide(c, 'edited', { suggestion: text });
+    // A note keeps an existing Accept / Reject; on its own it is recorded as a note.
+    else if (!text && (!d || d === 'edited')) decide(c, null, {}, { toggle: false });
+    else decide(c, d && d !== 'edited' ? d : 'edited', { note: text }, { toggle: false });
+  };
+
+  const shown = reviewTextOf(c);
   const body = editing
     ? el('div.rv-edit', { onclick: stop() },
         el('textarea.rv-text', {
           rows: 3,
+          placeholder: sugg ? '' : 'Your note on this claim (only you see this)…',
           dataset: { claim: c.id },
           oninput: (e) => drafts.set(c.id, e.target.value),
           onkeydown: (e) => e.stopPropagation(),
-        }, drafts.get(c.id) ?? suggestionOf(c)),
+        }, drafts.get(c.id) ?? editSeed()),
         el('div.rv-actions', {},
-          el('button.primary.small', {
-            type: 'button',
-            onclick: stop(() => {
-              const text = (drafts.get(c.id) ?? '').trim();
-              editingId = null;
-              drafts.delete(c.id);
-              decide(c, 'edited', { suggestion: text });
-            }),
-          }, 'Save'),
+          el('button.primary.small', { type: 'button', onclick: stop(save) }, 'Save'),
           el('button.link', {
             type: 'button',
             onclick: stop(() => {
@@ -732,20 +754,28 @@ function reviewBox(c) {
           }, 'Cancel'),
         ),
       )
-    : suggestionOf(c)
-      ? el('div.rv-suggestion', {}, suggestionOf(c))
+    : shown
+      ? el('div.rv-suggestion', {}, sugg ? shown : [el('b', {}, 'Your note: '), shown])
       : null;
+
+  const label = sugg
+    ? d === 'edited' ? 'Suggestion · edited by judge' : 'Suggestion'
+    : 'Is this claim in the motion correct?';
 
   return el('div.review' + (d ? `.d-${d}` : ''), {},
     el('div.rv-head', {},
-      el('span.rv-label', {}, d === 'edited' ? 'Suggestion · edited by judge' : 'Suggestion'),
-      d ? el(`span.rv-badge.rv-${d}`, {}, DECISION_LABEL[d]) : null,
+      el('span.rv-label', {}, label),
+      d ? el(`span.rv-badge.rv-${d}`, {}, decisionLabel(d)) : null,
     ),
     body,
     el('div.rv-buttons', {},
-      btn('approved', '✓ Approve'),
-      btn('rejected', '✕ Reject'),
-      btn('edited', '✎ Edit'),
+      sugg
+        ? [btn('approved', '✓ Approve'), btn('rejected', '✕ Reject'), btn('edited', '✎ Edit')]
+        : [
+            btn('approved', '✓ Accept', 'The claim in the motion is correct'),
+            btn('rejected', '✕ Reject', 'The claim in the motion is not correct'),
+            btn('edited', c.review?.note ? '✎ Edit note' : '✎ Add note', 'Write your own note on this claim'),
+          ],
     ),
   );
 }
@@ -820,8 +850,8 @@ function tooltipSection(c) {
       el('span.tt-verdict', {}, VERDICT_LABEL[a.verdict]),
     ),
     el('div.tt-headline', {}, a.headline),
-    c.review ? el(`div.tt-decision.rv-${c.review.decision}`, {}, `Judge: ${DECISION_LABEL[c.review.decision]}`) : null,
-    suggestionOf(c) ? el('div.tt-suggestion', {}, el('b', {}, 'Suggestion: '), suggestionOf(c)) : null,
+    c.review ? el(`div.tt-decision.rv-${c.review.decision}`, {}, `Judge: ${decisionLabel(c.review.decision)}`) : null,
+    reviewTextOf(c) ? el('div.tt-suggestion', {}, el('b', {}, features.suggestions ? 'Suggestion: ' : 'Note: '), reviewTextOf(c)) : null,
     a.pressure_test.length ? el('ul', {}, a.pressure_test.slice(0, 3).map((q) => el('li', {}, q))) : null,
     top ? el('div.tt-source', {}, `${top.relation === 'contradicts' ? 'Contradicted by' : 'See'} ${sourceLabel(c.passages, top.passage_id)}`) : null,
   );
@@ -931,6 +961,8 @@ $('#filters').addEventListener('click', (e) => {
 
 api('/api/config').then((c) => {
   modelName = c.model.split(': ').pop();
+  Object.assign(features, c.features ?? {});
+  if (current) renderClaims();
   $('#meta').textContent = `${c.model} · ${c.embeddings.replace(/^\w+?_/, '')} · red < ${c.thresholds.redBelow} ≤ yellow < ${c.thresholds.yellowBelow}`;
 });
 loadGuidelines();

@@ -2,7 +2,16 @@ services:
   - type: web
     name: motion-review
     runtime: docker
-    plan: starter
+    plan: standard            # 2 GB RAM; the local embedding model + LanceDB can exceed 512 MB on "starter"
+    healthCheckPath: /api/config
     envVars:
-      - key: OPENAI_API_KEY
+      - key: OPENAI_API_KEY   # your OpenRouter key (sk-or-...)
         sync: false
+      - key: FEATURE_SUGGESTIONS
+        value: "false"
+      - key: DATA_DIR
+        value: /app/data
+    disk:                     # keeps guidelines, reviews, and judge decisions across redeploys
+      name: data
+      mountPath: /app/data
+      sizeGB: 1

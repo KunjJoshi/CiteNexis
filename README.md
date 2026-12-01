@@ -1,3 +1,13 @@
+---
+title: Motion Review
+emoji: ⚖️
+colorFrom: blue
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Motion Review
 
 A judge-facing tool that fact-checks a motion against the court's own reference material. Upload rules, standing orders, statutes, or other guidelines into a vector database. Then upload a motion (PDF or text). Every claim in the motion is extracted, checked against the most relevant guideline passages, scored, and highlighted:

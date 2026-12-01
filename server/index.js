@@ -22,6 +22,7 @@ app.get('/api/config', (_req, res) => {
     model: modelLabel,
     embeddings: embeddingSpace,
     thresholds: { redBelow: config.redBelow, yellowBelow: config.yellowBelow },
+    features: { suggestions: config.suggestions },
   });
 });
 

@@ -1,5 +1,6 @@
 // Provider-neutral prompts, JSON schemas, and output normalization for the two model tasks:
 // (1) list the claims in a motion, (2) pressure-test one claim against guideline passages.
+import { config } from '../config.js';
 
 export const SHARED_RULES = `You support a judge reviewing a motion filed in their court. The judge, not you, decides the motion; your job is to make verification fast and honest.
 
@@ -104,7 +105,7 @@ const CONFIDENCE = ['high', 'medium', 'low'];
 export const ASSESS_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['verdict', 'score', 'headline', 'reasoning', 'pressure_test', 'evidence', 'confidence', 'suggestion'],
+  required: ['verdict', 'score', 'headline', 'reasoning', 'pressure_test', 'evidence', 'confidence', ...(config.suggestions ? ['suggestion'] : [])],
   properties: {
     verdict: { type: 'string', enum: VERDICTS },
     score: { type: 'integer' },
@@ -125,7 +126,7 @@ export const ASSESS_SCHEMA = {
       },
     },
     confidence: { type: 'string', enum: CONFIDENCE },
-    suggestion: { type: 'string' },
+    ...(config.suggestions ? { suggestion: { type: 'string' } } : {}),
   },
 };
 
@@ -151,8 +152,8 @@ Output fields:
 - reasoning: a short paragraph explaining the verdict.
 - pressure_test: the 1-4 sharpest points a skeptical judge would raise. Empty only if the claim is airtight.
 - evidence: passages that bear on the claim, each with passage_id (the id attribute), relation (${RELATIONS.join(', ')}), and excerpt (exact words copied from the passage). Include contradicting and qualifying passages, not only supporting ones. Empty if none is relevant.
-- confidence: high, medium, or low, given the passages retrieved.
-- suggestion: one short imperative sentence (at most 20 words) saying what the court should do, e.g. "Require a Financial Affidavit (Form FA-1) before ruling on support." or "No action needed." for supported claims.`;
+- confidence: high, medium, or low, given the passages retrieved.${config.suggestions ? `
+- suggestion: one short imperative sentence (at most 20 words) saying what the court should do, e.g. "Require a Financial Affidavit (Form FA-1) before ruling on support." or "No action needed." for supported claims.` : ''}`;
 
 function escapeAttr(s = '') {
   return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -222,7 +223,7 @@ export function normalizeAssessment(data, passages) {
         excerpt: str(e.excerpt),
       })),
     confidence: CONFIDENCE.includes(data?.confidence) ? data.confidence : 'medium',
-    suggestion: str(data?.suggestion),
+    ...(config.suggestions ? { suggestion: str(data?.suggestion) } : {}),
   };
 }
 
