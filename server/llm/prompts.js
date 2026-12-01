@@ -72,6 +72,14 @@ export function extractUserText(motionText) {
   return `<motion>\n${motionText}\n</motion>`;
 }
 
+// An instruction to an AI reviewer is a phrase, not a stray mark. Small models sometimes put
+// punctuation or "none" in this field; that is not worth a warning banner.
+const NONE = /^(none|n\/a|na|null|no|nothing|not applicable|no embedded instructions?)\.?$/i;
+function looksLikeInstruction(text) {
+  const words = text.match(/\p{L}{2,}/gu) ?? [];
+  return words.length >= 3 && !NONE.test(text) ? text : '';
+}
+
 export function normalizeExtraction(data) {
   const str = plain;
   const claims = (Array.isArray(data?.claims) ? data.claims : [])
@@ -91,7 +99,7 @@ export function normalizeExtraction(data) {
     relief_sought: str(data?.relief_sought),
     overview: str(data?.overview),
     key_arguments: (Array.isArray(data?.key_arguments) ? data.key_arguments : []).map(str).filter(Boolean).slice(0, 8),
-    embedded_instructions: str(data?.embedded_instructions),
+    embedded_instructions: looksLikeInstruction(str(data?.embedded_instructions)),
     claims,
   };
 }

@@ -21,17 +21,13 @@ export const config = {
   // Off by default; the judge decides on each claim themselves.
   suggestions: /^(1|true|on|yes)$/i.test(env.FEATURE_SUGGESTIONS ?? ''),
 
-  // Model provider: "openai", "openrouter", "anthropic" (Claude), "gemini" (free tier), or
-  // "ollama" (free, local). Picked automatically from whichever key is set.
-  llmProvider:
-    env.LLM_PROVIDER ??
-    (openrouterKey ? 'openrouter'
-      : env.OPENAI_API_KEY ? 'openai'
-      : env.ANTHROPIC_API_KEY ? 'anthropic'
-      : env.GEMINI_API_KEY ? 'gemini'
-      : 'ollama'),
+  // Every provider with credentials (plus Ollama, which needs none) can be picked for each review.
+  // LLM_PROVIDER sets the default: "openai", "openrouter", "anthropic" (Claude), "gemini" (free tier),
+  // or "ollama" (free, local). Unset, the first provider with a key is the default, else Ollama.
+  llmProvider: env.LLM_PROVIDER || undefined,
 
-  openaiApiKey: env.OPENAI_API_KEY,
+  // An "sk-or-" key in OPENAI_API_KEY belongs to OpenRouter, not OpenAI.
+  openaiApiKey: env.OPENAI_API_KEY?.startsWith('sk-or-') ? undefined : env.OPENAI_API_KEY,
   openaiModel: env.OPENAI_MODEL ?? 'gpt-5-mini',
   openrouterApiKey: openrouterKey,
   // OpenRouter model ids are "vendor/model"; OPENAI_MODEL is accepted too, and gets "openai/" if it has no vendor.
@@ -46,13 +42,13 @@ export const config = {
   assessConcurrencyOverride: env.ASSESS_CONCURRENCY ? Number(env.ASSESS_CONCURRENCY) : undefined,
 
   ollamaUrl: (env.OLLAMA_URL ?? 'http://127.0.0.1:11434').replace(/\/$/, ''),
-  ollamaModel: env.OLLAMA_MODEL ?? 'qwen3:8b',
   ollamaContext: Number(env.OLLAMA_CONTEXT ?? 16384),
 
   geminiApiKey: env.GEMINI_API_KEY,
   geminiModel: env.GEMINI_MODEL ?? 'gemini-2.5-flash',
   geminiRpm: Number(env.GEMINI_RPM ?? 5),
 
+  anthropicApiKey: env.ANTHROPIC_API_KEY,
   anthropicModel: env.CLAUDE_MODEL ?? 'claude-opus-5-5',
   extractEffort: env.EXTRACT_EFFORT ?? 'medium',
   assessEffort: env.ASSESS_EFFORT ?? 'high',

@@ -7,7 +7,10 @@ let client;
 
 export const anthropicProvider = {
   name: 'anthropic',
+  label: 'Claude',
+  about: 'Sent to Anthropic. Usually faster than a local model.',
   model: config.anthropicModel,
+  configured: Boolean(config.anthropicApiKey),
   // The full motion is sent with every claim and prompt-cached, so it is cheap to include.
   fullMotionInAssessments: true,
   concurrency: 4,

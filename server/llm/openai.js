@@ -5,7 +5,7 @@ import OpenAI from 'openai';
 import { config } from '../config.js';
 import { ModelError } from './prompts.js';
 
-function makeProvider({ name, label, apiKey, baseURL, model, extraBody = {}, headers, billingUrl }) {
+function makeProvider({ name, label, about, setupHint, apiKey, baseURL, model, extraBody = {}, headers, billingUrl }) {
   let client;
   let suggestion = null; // available models, looked up after a "model not found" error
 
@@ -22,7 +22,11 @@ function makeProvider({ name, label, apiKey, baseURL, model, extraBody = {}, hea
 
   return {
     name,
+    label,
+    about,
+    setupHint,
     model,
+    configured: Boolean(apiKey),
     // The motion goes first in every request, so prefix caching (where supported) reuses it.
     fullMotionInAssessments: true,
     concurrency: 4,
@@ -123,6 +127,8 @@ function makeProvider({ name, label, apiKey, baseURL, model, extraBody = {}, hea
 export const openaiProvider = makeProvider({
   name: 'openai',
   label: 'OpenAI',
+  about: 'Sent to OpenAI. Usually faster than a local model.',
+  setupHint: 'Add OPENAI_API_KEY to .env and restart the server.',
   apiKey: config.openaiApiKey,
   model: config.openaiModel,
   billingUrl: 'platform.openai.com',
@@ -131,6 +137,7 @@ export const openaiProvider = makeProvider({
 export const openrouterProvider = makeProvider({
   name: 'openrouter',
   label: 'OpenRouter',
+  about: "Sent to OpenRouter and the model's vendor. Usually faster than a local model.",
   apiKey: config.openrouterApiKey,
   baseURL: 'https://openrouter.ai/api/v1',
   model: config.openrouterModel,
