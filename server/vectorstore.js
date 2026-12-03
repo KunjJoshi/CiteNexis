@@ -156,11 +156,13 @@ async function hybridSearch(t, queries, perQuery, limit) {
 
   await Promise.all(
     queries.map(async (q, qi) => {
-      const vec = await t.search(vectors[qi]).select(COLUMNS).limit(perQuery).toArray();
+      // _distance and _score are unused (results are fused by rank) but must be selected explicitly, or LanceDB
+      // prints a deprecation warning on every search.
+      const vec = await t.search(vectors[qi]).select([...COLUMNS, '_distance']).limit(perQuery).toArray();
       vec.forEach((row, rank) => credit(row, rank, q));
       if (ftsReady) {
         try {
-          const fts = await t.search(q, 'fts', 'text').select(COLUMNS).limit(perQuery).toArray();
+          const fts = await t.search(q, 'fts', 'text').select([...COLUMNS, '_score']).limit(perQuery).toArray();
           fts.forEach((row, rank) => credit(row, rank, q));
         } catch {
           // Queries with unusual punctuation can fail to parse; vector results still stand.
