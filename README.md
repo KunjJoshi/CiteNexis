@@ -136,4 +136,17 @@ Only the citation strings (like `878 N.E.2d 1252`) are sent, never the motion. C
 
 ## Deploying
 
-`render.yaml` deploys the Dockerfile to Render. Set `OPENAI_API_KEY` there (and `COURTLISTENER_API_TOKEN` for the case-citation check). Ollama isn't available on Render.
+There are two ways to deploy, each with its own config file:
+
+| Host | Config | How it runs |
+|---|---|---|
+| Render | `render.yaml` | Plain Node (`npm start`), free plan |
+| Hugging Face Spaces | `Dockerfile` + the settings block at the top of this README | Docker, port 7860 |
+
+On either host, set these as secrets in its dashboard:
+
+- `OPENAI_API_KEY`: an OpenAI key, or an OpenRouter key (`sk-or-...`), which is detected automatically.
+- `COURTLISTENER_API_TOKEN`: turns on the case-citation check.
+
+> [!NOTE]
+> Ollama isn't available on either host.
