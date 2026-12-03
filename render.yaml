@@ -11,5 +11,7 @@ services:
         value: "22"
       - key: OPENAI_API_KEY   # your OpenRouter key (sk-or-...)
         sync: false
+      - key: COURTLISTENER_API_TOKEN   # case-citation check; without it, citations aren't checked
+        sync: false
       - key: FEATURE_SUGGESTIONS
         value: "false"
