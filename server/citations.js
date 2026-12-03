@@ -112,13 +112,72 @@ function reporterOf(normalized) {
   return m ? m[1] : '';
 }
 
+/** "W. Va." -> "wva": compare abbreviations without caring about spacing, periods, or case. */
+const squash = (s) => (s ?? '').toLowerCase().replace(/[\s.]/g, '');
+/** Does `s` (a court or reporter) start with the state abbreviation `abbr`, as a whole word? */
+function startsWithState(s, abbr) {
+  const a = squash(abbr);
+  if (!s || !a) return false;
+  let got = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (/[\s.]/.test(ch)) continue;
+    got += ch.toLowerCase();
+    if (got === a) return !/[a-z]/i.test(s[i + 1] ?? ''); // whole word: "Ind. App." yes, "Indep." no
+    if (!a.startsWith(got)) return false;
+  }
+  return false;
+}
+
 /** home | federal | out_of_state | unknown */
 export function jurisdictionOf({ court, reporter }, home = config.homeJurisdiction) {
-  const startsHome = (s) => s && home.abbr && s.replace(/\s+/g, ' ').startsWith(home.abbr);
+  const startsHome = (s) => startsWithState(s, home.abbr);
   if (startsHome(court) || startsHome(reporter)) return 'home';
   if (FEDERAL_REPORTER.test(reporter) || (court && FEDERAL_COURT.test(court))) return 'federal';
   if (court) return 'out_of_state';
   return 'unknown';
+}
+
+// Regional reporters and the states whose cases they print. A state's cases never appear in another region's
+// reporter, so "913 P.2d 473 (Ind. 1996)" cannot be an Indiana case.
+const REGIONAL = {
+  'A.': ['Conn.', 'Del.', 'D.C.', 'Me.', 'Md.', 'N.H.', 'N.J.', 'Pa.', 'R.I.', 'Vt.'],
+  'N.E.': ['Ill.', 'Ind.', 'Mass.', 'N.Y.', 'Ohio'],
+  'N.W.': ['Iowa', 'Mich.', 'Minn.', 'Neb.', 'N.D.', 'S.D.', 'Wis.'],
+  'P.': ['Alaska', 'Ariz.', 'Cal.', 'Colo.', 'Haw.', 'Idaho', 'Kan.', 'Mont.', 'Nev.', 'N.M.', 'Okla.', 'Or.', 'Utah', 'Wash.', 'Wyo.'],
+  'S.E.': ['Ga.', 'N.C.', 'S.C.', 'Va.', 'W. Va.'],
+  'S.W.': ['Ark.', 'Ky.', 'Mo.', 'Tenn.', 'Tex.'],
+  'So.': ['Ala.', 'Fla.', 'La.', 'Miss.'],
+};
+const STATES = Object.values(REGIONAL).flat();
+/** "P.2d" -> "P.", "So. 3d" -> "So.", "Cal. 4th" -> null */
+function regionalFamily(reporter) {
+  const m = (reporter ?? '').replace(/\s+/g, ' ').match(/^(A\.|N\.\s?E\.|N\.\s?W\.|P\.|S\.\s?E\.|S\.\s?W\.|So\.)\s?(\d+(d|th|st|nd|rd))?$/);
+  return m ? m[1].replace(/\s/g, '') : null;
+}
+
+/**
+ * Where the case really comes from, judged by CourtListener's record rather than the motion's parenthetical.
+ * Uses the case's parallel citations (e.g. Burgess is also "13 Cal. 4th 25") and the regional reporter.
+ * Returns { jurisdiction, evidence } or null when the record can't tell.
+ */
+export function actualJurisdiction(clusters, reporter, home = config.homeJurisdiction) {
+  const startsHome = (s) => startsWithState(s, home.abbr);
+  const cites = (clusters?.[0]?.citations ?? [])
+    .filter((c) => c?.reporter)
+    .map((c) => ({ reporter: c.reporter, text: [c.volume, c.reporter, c.page].filter(Boolean).join(' ') }));
+  const homeCite = cites.find((c) => startsHome(c.reporter));
+  if (homeCite) return { jurisdiction: 'home', evidence: homeCite.text };
+  const stateCite = cites.find((c) => STATES.some((st) => startsWithState(c.reporter, st)));
+  if (stateCite) return { jurisdiction: 'out_of_state', evidence: stateCite.text };
+  const fedCite = cites.find((c) => FEDERAL_REPORTER.test(c.reporter));
+  if (fedCite) return { jurisdiction: 'federal', evidence: fedCite.text };
+  if (FEDERAL_REPORTER.test(reporter)) return { jurisdiction: 'federal', evidence: `${reporter}, a federal reporter` };
+  const family = regionalFamily(reporter);
+  if (family && !(REGIONAL[family] ?? []).some((st) => squash(st) === squash(home.abbr))) {
+    return { jurisdiction: 'out_of_state', evidence: `${reporter}, which does not report ${home.name} cases` };
+  }
+  return null;
 }
 
 const STOP = new Set(['the', 'of', 'in', 're', 'v', 'vs', 'and', 'state', 'people', 'matter', 'marriage', 'estate', 'ex', 'rel', 'inc', 'llc', 'co', 'corp', 'et', 'al', 'united', 'states', 'city', 'county']);
@@ -151,9 +210,13 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
     url: c.absolute_url ? new URL(c.absolute_url, SITE).href : null,
     date: c.date_filed ?? null,
   }));
-  const jurisdiction = status === 'found' || status === 'ambiguous' || court
+  const claimed = status === 'found' || status === 'ambiguous' || court
     ? jurisdictionOf({ court: court ?? '', reporter: reporterOf(normalized) }, home)
     : 'unknown';
+  // Trust the record over the motion: a motion can label any case "(Ind.)".
+  const actual = status === 'found' ? actualJurisdiction(entry.clusters, reporterOf(normalized), home) : null;
+  const jurisdiction = actual?.jurisdiction ?? claimed;
+  const wrongCourt = Boolean(claimed === 'home' && actual && actual.jurisdiction !== 'home');
   const nameOk = status === 'found' ? nameMatches(text, entry.start, cases.map((c) => c.name)) : null;
 
   let highlight = 'none';
@@ -175,9 +238,12 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
   } else {
     headline = `${normalized} is ${cases[0]?.name ?? 'a real case'}.`;
   }
-  if (jurisdiction === 'out_of_state' && highlight !== 'red') {
+  if (wrongCourt) {
+    highlight = 'red';
+    headline += ` The motion labels it ${home.name} authority (${court}), but it is not from ${home.name}: ${actual.evidence}.`;
+  } else if (jurisdiction === 'out_of_state' && highlight !== 'red') {
     highlight = 'yellow';
-    headline += ` Out-of-state authority (${court}), not binding in ${home.name} courts.`;
+    headline += ` Out-of-state authority (${court || actual?.evidence}), not binding in ${home.name} courts.`;
   }
   return {
     id: `cite${i + 1}`,
@@ -188,6 +254,7 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
     status,
     court,
     jurisdiction,
+    wrongCourt,
     nameMatches: nameOk,
     cases,
     headline,

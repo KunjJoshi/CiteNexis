@@ -9,6 +9,7 @@ import {
   linkCitations,
   courtAfter,
   jurisdictionOf,
+  actualJurisdiction,
   nameMatches,
 } from '../server/citations.js';
 
@@ -202,4 +203,56 @@ test('linkCitations does not hand a string cite to the previous citation', () =>
   linkCitations(claims, cites, text);
   assert.deepEqual(cites[0].claimIds.sort(), ['citeA', 'rule']);
   assert.deepEqual(cites[1].claimIds, ['rule']);
+});
+
+test('a case labeled with the home court but reported elsewhere is red', () => {
+  const text = 'In re Marriage of Burgess, 913 P.2d 473 (Ind. 1996).';
+  const start = text.indexOf('913');
+  const base = { citation: '913 P.2d 473', normalized_citations: ['913 P.2d 473'], status: 200, start, end: start + 12 };
+  // Parallel citation to California's official reporter.
+  const withParallel = describeCitation({ ...base, clusters: [{ case_name: 'In re Marriage of Burgess',
+    citations: [{ volume: 13, reporter: 'Cal. 4th', page: '25' }, { volume: 913, reporter: 'P.2d', page: '473' }] }] }, text, 0, HOME);
+  assert.equal(withParallel.jurisdiction, 'out_of_state');
+  assert.equal(withParallel.wrongCourt, true);
+  assert.equal(withParallel.highlight, 'red');
+  assert.match(withParallel.headline, /13 Cal\. 4th 25/);
+  // No parallel citations: the Pacific Reporter alone rules out Indiana.
+  const regionalOnly = describeCitation({ ...base, clusters: [{ case_name: 'In re Marriage of Burgess' }] }, text, 0, HOME);
+  assert.equal(regionalOnly.wrongCourt, true);
+  assert.equal(regionalOnly.highlight, 'red');
+});
+
+test('an Indiana case in N.E. with no parallel citation keeps its home label', () => {
+  const text = 'Baxendale v. Raich, 878 N.E.2d 1252 (Ind. 2008).';
+  const start = text.indexOf('878');
+  const c = describeCitation({ citation: '878 N.E.2d 1252', normalized_citations: ['878 N.E.2d 1252'], status: 200, start, end: start + 15,
+    clusters: [{ case_name: 'Baxendale v. Raich', citations: [{ volume: 878, reporter: 'N.E.2d', page: '1252' }] }] }, text, 0, HOME);
+  assert.equal(c.jurisdiction, 'home');
+  assert.equal(c.highlight, 'none');
+});
+
+test('actualJurisdiction ignores non-state reporters, catches federal reporters, and tolerates abbr spelling', () => {
+  // An Indiana case with only N.E.3d and a Westlaw cite is not out of state.
+  assert.equal(actualJurisdiction([{ citations: [{ volume: 1, reporter: 'N.E.3d', page: '2' }, { volume: 2020, reporter: 'WL', page: '123' }] }], 'N.E.3d', HOME), null);
+  assert.equal(actualJurisdiction([{ citations: [{ volume: 5, reporter: 'A.L.R.', page: '9' }] }], 'N.E.2d', HOME), null);
+  // A federal reporter with no parallel cites.
+  assert.equal(actualJurisdiction([{}], 'F.3d', HOME)?.jurisdiction, 'federal');
+  // "Ind" without a period still matches Indiana's reporters and region.
+  const loose = { name: 'Indiana', abbr: 'Ind' };
+  assert.equal(actualJurisdiction([{ citations: [{ volume: 3, reporter: 'Ind. App.', page: '4' }] }], 'N.E.2d', loose)?.jurisdiction, 'home');
+  assert.equal(actualJurisdiction([{}], 'N.E.2d', loose), null);
+  assert.equal(jurisdictionOf({ court: 'Indep. Tribunal', reporter: '' }, HOME), 'out_of_state');
+});
+
+test('federal reporter labeled as a home-state court is red, and wrongCourt is always boolean', () => {
+  const text = 'Doe v. Roe, 123 F.3d 456 (Ind. 2010).';
+  const start = text.indexOf('123');
+  const c = describeCitation({ citation: '123 F.3d 456', normalized_citations: ['123 F.3d 456'], status: 200, start, end: start + 12,
+    clusters: [{ case_name: 'Doe v. Roe' }] }, text, 0, HOME);
+  assert.equal(c.wrongCourt, true);
+  assert.equal(c.highlight, 'red');
+  assert.doesNotMatch(c.headline, /a Indiana/);
+  const ok = describeCitation({ citation: '878 N.E.2d 1252', normalized_citations: ['878 N.E.2d 1252'], status: 200, start: 0, end: 15,
+    clusters: [{ case_name: 'X' }] }, '878 N.E.2d 1252 (Ind. 2008).', 0, HOME);
+  assert.equal(ok.wrongCourt, false);
 });
