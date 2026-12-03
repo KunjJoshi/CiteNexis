@@ -11,6 +11,7 @@ import {
   jurisdictionOf,
   actualJurisdiction,
   nameMatches,
+  unrecognizedCitations,
 } from '../server/citations.js';
 
 const HOME = { name: 'Indiana', abbr: 'Ind.' };
@@ -255,4 +256,62 @@ test('federal reporter labeled as a home-state court is red, and wrongCourt is a
   const ok = describeCitation({ citation: '878 N.E.2d 1252', normalized_citations: ['878 N.E.2d 1252'], status: 200, start: 0, end: 15,
     clusters: [{ case_name: 'X' }] }, '878 N.E.2d 1252 (Ind. 2008).', 0, HOME);
   assert.equal(ok.wrongCourt, false);
+});
+
+test('a citation in a reporter CourtListener does not know is flagged, not skipped', async () => {
+  const saved = config.courtlistenerToken;
+  config.courtlistenerToken = 'test';
+  const text = 'Custody is automatic. Doe v. Roe, 123 Fake Rptr. 456 (Ind. 2020). Also Kirk, 878 N.E.2d 1252 (Ind. 2008).';
+  try {
+    const r = await checkCitations(text, { fetchImpl: fakeFetch() });
+    const fake = r.citations.find((c) => c.citation === '123 Fake Rptr. 456');
+    assert.ok(fake, 'the invented reporter is reported');
+    assert.equal(fake.status, 'unknown_reporter');
+    assert.equal(fake.highlight, 'yellow');
+    assert.match(fake.headline, /may be invented/);
+    assert.equal(text.slice(fake.span.start, fake.span.end), '123 Fake Rptr. 456');
+    // Ids follow the order in the motion.
+    assert.deepEqual(r.citations.map((c) => c.id), ['cite1', 'cite2']);
+    assert.equal(r.citations[0], fake);
+  } finally {
+    config.courtlistenerToken = saved;
+  }
+});
+
+test('addresses, amounts and dates are not mistaken for unrecognized citations', () => {
+  const text = [
+    'Petitioner lives at 12 Elm Street 46802 and earned 4500 dollars in 2024 across 3 jobs.',
+    'In 2024 Petitioner moved 3 times (see Exhibit A, June 2024).',
+    'Respondent paid 300 Dollars 12 times (2023).',
+  ].join('\n');
+  assert.deepEqual(unrecognizedCitations(text, []), []);
+});
+
+test('an unrecognized citation counts with only a case name, or only a court parenthetical', () => {
+  const named = 'Doe v. Roe, 12 Made Up. 34.';
+  assert.equal(unrecognizedCitations(named, []).length, 1);
+  const pinned = 'See 12 Made Up. 34, 36 (Ind. Ct. App. 2019).';
+  assert.equal(unrecognizedCitations(pinned, []).length, 1);
+  const bare = 'See 12 Made Up. 34.';
+  assert.equal(unrecognizedCitations(bare, []).length, 0);
+});
+
+test('a wrong-court flag says in plain words what the case is', () => {
+  const entry = (cite, citations, text) => ({
+    citation: cite, normalized_citations: [cite], status: 200,
+    start: text.indexOf(cite), end: text.indexOf(cite) + cite.length,
+    clusters: [{ case_name: 'Doe v. Roe', citations }],
+  });
+  const cal = 'Doe v. Roe, 913 P.2d 473 (Ind. 1996).';
+  const a = describeCitation(entry('913 P.2d 473', [{ volume: 13, reporter: 'Cal. 4th', page: '25' }], cal), cal, 0, HOME);
+  assert.equal(a.highlight, 'red');
+  assert.match(a.headline, /labels it an Indiana case \(Ind\.\), but it is a California case \(also reported at 13 Cal\. 4th 25\)\./);
+
+  const us = 'Doe v. Roe, 576 U.S. 644 (Ind. 2015).';
+  const b = describeCitation(entry('576 U.S. 644', [{ volume: 135, reporter: 'S. Ct.', page: '2584' }], us), us, 0, HOME);
+  assert.match(b.headline, /but it is a U\.S\. Supreme Court case\./);
+
+  const bare = 'Doe v. Roe, 1 So. 3d 2 (Ind. 2010).';
+  const c = describeCitation(entry('1 So. 3d 2', [], bare), bare, 0, HOME);
+  assert.match(c.headline, /but it is from another state: the Southern Reporter \(So\. 3d\) does not publish Indiana cases\./);
 });

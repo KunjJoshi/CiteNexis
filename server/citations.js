@@ -150,6 +150,31 @@ const REGIONAL = {
   'So.': ['Ala.', 'Fla.', 'La.', 'Miss.'],
 };
 const STATES = Object.values(REGIONAL).flat();
+const STATE_NAMES = {
+  'Conn.': 'Connecticut', 'Del.': 'Delaware', 'D.C.': 'District of Columbia', 'Me.': 'Maine', 'Md.': 'Maryland',
+  'N.H.': 'New Hampshire', 'N.J.': 'New Jersey', 'Pa.': 'Pennsylvania', 'R.I.': 'Rhode Island', 'Vt.': 'Vermont',
+  'Ill.': 'Illinois', 'Ind.': 'Indiana', 'Mass.': 'Massachusetts', 'N.Y.': 'New York', Ohio: 'Ohio',
+  Iowa: 'Iowa', 'Mich.': 'Michigan', 'Minn.': 'Minnesota', 'Neb.': 'Nebraska', 'N.D.': 'North Dakota',
+  'S.D.': 'South Dakota', 'Wis.': 'Wisconsin', Alaska: 'Alaska', 'Ariz.': 'Arizona', 'Cal.': 'California',
+  'Colo.': 'Colorado', 'Haw.': 'Hawaii', Idaho: 'Idaho', 'Kan.': 'Kansas', 'Mont.': 'Montana', 'Nev.': 'Nevada',
+  'N.M.': 'New Mexico', 'Okla.': 'Oklahoma', 'Or.': 'Oregon', Utah: 'Utah', 'Wash.': 'Washington', 'Wyo.': 'Wyoming',
+  'Ga.': 'Georgia', 'N.C.': 'North Carolina', 'S.C.': 'South Carolina', 'Va.': 'Virginia', 'W. Va.': 'West Virginia',
+  'Ark.': 'Arkansas', 'Ky.': 'Kentucky', 'Mo.': 'Missouri', 'Tenn.': 'Tennessee', 'Tex.': 'Texas',
+  'Ala.': 'Alabama', 'Fla.': 'Florida', 'La.': 'Louisiana', 'Miss.': 'Mississippi',
+};
+const REGIONAL_NAMES = {
+  'A.': 'Atlantic Reporter', 'N.E.': 'North Eastern Reporter', 'N.W.': 'North Western Reporter', 'P.': 'Pacific Reporter',
+  'S.E.': 'South Eastern Reporter', 'S.W.': 'South Western Reporter', 'So.': 'Southern Reporter',
+};
+/** "a California case", "an Illinois case" */
+const aCase = (place) => `${/^[AEIOU]/.test(place) ? 'an' : 'a'} ${place} case`;
+/** What kind of court a federal reporter publishes. */
+function federalCourt(reporter) {
+  if (/^(U\.\s?S\.|S\.\s?Ct\.|L\.\s?Ed\.)/.test(reporter)) return 'a U.S. Supreme Court case';
+  if (/^B\.R\./.test(reporter)) return 'a federal bankruptcy court case';
+  if (/^Fed\.\s?Cl\./.test(reporter)) return 'a U.S. Court of Federal Claims case';
+  return 'a federal court case';
+}
 /** "P.2d" -> "P.", "So. 3d" -> "So.", "Cal. 4th" -> null */
 function regionalFamily(reporter) {
   const m = (reporter ?? '').replace(/\s+/g, ' ').match(/^(A\.|N\.\s?E\.|N\.\s?W\.|P\.|S\.\s?E\.|S\.\s?W\.|So\.)\s?(\d+(d|th|st|nd|rd))?$/);
@@ -159,7 +184,9 @@ function regionalFamily(reporter) {
 /**
  * Where the case really comes from, judged by CourtListener's record rather than the motion's parenthetical.
  * Uses the case's parallel citations (e.g. Burgess is also "13 Cal. 4th 25") and the regional reporter.
- * Returns { jurisdiction, evidence } or null when the record can't tell.
+ * Returns { jurisdiction, evidence, source } or null when the record can't tell. `evidence` is the citation or
+ * reporter it was judged by; `source` says in plain words what the case is: "a California case (also reported
+ * at 13 Cal. 4th 25)", "a U.S. Supreme Court case", "from another state: the Pacific Reporter does not ...".
  */
 export function actualJurisdiction(clusters, reporter, home = config.homeJurisdiction) {
   const startsHome = (s) => startsWithState(s, home.abbr);
@@ -167,15 +194,23 @@ export function actualJurisdiction(clusters, reporter, home = config.homeJurisdi
     .filter((c) => c?.reporter)
     .map((c) => ({ reporter: c.reporter, text: [c.volume, c.reporter, c.page].filter(Boolean).join(' ') }));
   const homeCite = cites.find((c) => startsHome(c.reporter));
-  if (homeCite) return { jurisdiction: 'home', evidence: homeCite.text };
-  const stateCite = cites.find((c) => STATES.some((st) => startsWithState(c.reporter, st)));
-  if (stateCite) return { jurisdiction: 'out_of_state', evidence: stateCite.text };
+  if (homeCite) return { jurisdiction: 'home', evidence: homeCite.text, source: aCase(home.name) };
+  for (const c of cites) {
+    const state = STATES.find((st) => startsWithState(c.reporter, st));
+    if (state) {
+      return { jurisdiction: 'out_of_state', evidence: c.text, source: `${aCase(STATE_NAMES[state] ?? state)} (also reported at ${c.text})` };
+    }
+  }
   const fedCite = cites.find((c) => FEDERAL_REPORTER.test(c.reporter));
-  if (fedCite) return { jurisdiction: 'federal', evidence: fedCite.text };
-  if (FEDERAL_REPORTER.test(reporter)) return { jurisdiction: 'federal', evidence: `${reporter}, a federal reporter` };
+  if (fedCite) return { jurisdiction: 'federal', evidence: fedCite.text, source: federalCourt(fedCite.reporter) };
+  if (FEDERAL_REPORTER.test(reporter)) return { jurisdiction: 'federal', evidence: reporter, source: federalCourt(reporter) };
   const family = regionalFamily(reporter);
   if (family && !(REGIONAL[family] ?? []).some((st) => squash(st) === squash(home.abbr))) {
-    return { jurisdiction: 'out_of_state', evidence: `${reporter}, which does not report ${home.name} cases` };
+    return {
+      jurisdiction: 'out_of_state',
+      evidence: reporter,
+      source: `from another state: the ${REGIONAL_NAMES[family]} (${reporter}) does not publish ${home.name} cases`,
+    };
   }
   return null;
 }
@@ -189,12 +224,40 @@ const words = (s) => (s.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !
  * shortly before the citation; null if the motion gives no case name there (e.g. a short cite).
  */
 export function nameMatches(text, start, caseNames) {
+  const named = caseNameBefore(text, start);
+  if (!named) return null;
+  const inMotion = new Set(words(named));
+  return caseNames.some((n) => words(n).some((w) => inMotion.has(w)));
+}
+
+/** The case name written just before position `start` ("Smith v. Jones", "In re Marriage of Doe"), or null. */
+export function caseNameBefore(text, start) {
   const before = text.slice(Math.max(0, start - 160), start);
   const named = before.match(/([A-Z][\w.'’&-]*(?:\s+[\w.'’&-]+){0,8}?\s+v\.?\s+[\w.'’&-]+(?:\s+[\w.'’&-]+){0,6})[,\s]*$/)
     ?? before.match(/((?:In re|Matter of|Ex parte)\s+[\w.'’&-]+(?:\s+[\w.'’&-]+){0,6})[,\s]*$/i);
-  if (!named) return null;
-  const inMotion = new Set(words(named[1]));
-  return caseNames.some((n) => words(n).some((w) => inMotion.has(w)));
+  return named ? named[1] : null;
+}
+
+/**
+ * Case citations CourtListener skipped. It returns nothing for a reporter it does not know, so an invented
+ * reporter ("Doe v. Roe, 123 Fake Rptr. 456 (Ind. 2020)") would otherwise pass without any flag. Only
+ * citation-shaped text with a case name before it or a court-and-year parenthetical after it counts, so
+ * addresses and amounts ("12 Elm Street") are not flagged.
+ * @returns API-shaped entries with status 400 (unknown reporter), in motion coordinates.
+ */
+export function unrecognizedCitations(text, found) {
+  const { parts } = candidateText(text);
+  return parts
+    .map((p) => ({ start: p.from, end: p.from + p.length }))
+    .filter((p) => !found.some((f) => p.start < f.end && p.end > f.start))
+    // A reporter is an abbreviation ("N.E.2d", "Rptr."): this keeps out "12 Elm Street 45" and "2024 Petitioner moved 3".
+    .filter((p) => text.slice(p.start, p.end).replace(/^\d+\s+|\s+\d+$/g, '').includes('.'))
+    // A case name right before it, or a court-and-year parenthetical right after it (an optional pin cite between).
+    .filter((p) => caseNameBefore(text, p.start) || /^(?:,\s*\d+(?:[-–]\d+)?)?\s*\([^()\n]*\d{4}\)/.test(text.slice(p.end, p.end + 80)))
+    .map((p) => {
+      const citation = text.slice(p.start, p.end);
+      return { citation, normalized_citations: [citation], status: 400, clusters: [], start: p.start, end: p.end };
+    });
 }
 
 const SEVERITY = { none: 0, yellow: 2, red: 3 };
@@ -226,7 +289,7 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
     headline = `No case at ${normalized} in CourtListener. The citation may not exist.`;
   } else if (status === 'unknown_reporter') {
     highlight = 'yellow';
-    headline = `"${entry.citation}" is not a recognized case reporter.`;
+    headline = `"${entry.citation}" is not in any case reporter CourtListener recognizes, so it could not be checked. The citation may be invented.`;
   } else if (status === 'not_checked') {
     highlight = 'yellow';
     headline = `${normalized} could not be checked.`;
@@ -240,10 +303,12 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
   }
   if (wrongCourt) {
     highlight = 'red';
-    headline += ` The motion labels it ${home.name} authority (${court}), but it is not from ${home.name}: ${actual.evidence}.`;
+    headline += ` The motion labels it ${aCase(home.name)} (${court}), but it is ${actual.source}.`;
   } else if (jurisdiction === 'out_of_state' && highlight !== 'red') {
     highlight = 'yellow';
-    headline += ` Out-of-state authority (${court || actual?.evidence}), not binding in ${home.name} courts.`;
+    headline += court || !actual
+      ? ` Out-of-state authority (${court}), not binding in ${home.name} courts.`
+      : ` Out-of-state authority: it is ${actual.source}, not binding in ${home.name} courts.`;
   }
   return {
     id: `cite${i + 1}`,
@@ -278,7 +343,8 @@ export async function checkCitations(text, { fetchImpl, signal } = {}) {
     };
   }
   try {
-    const entries = await lookupCitations(text, { fetchImpl, signal });
+    const found = await lookupCitations(text, { fetchImpl, signal });
+    const entries = [...found, ...unrecognizedCitations(text, found)].sort((a, b) => a.start - b.start);
     return { check: { status: 'complete' }, citations: entries.map((e, i) => describeCitation(e, text, i)) };
   } catch (err) {
     if (signal?.aborted) return { check: { status: 'cancelled' }, citations: [] };
