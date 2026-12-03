@@ -64,6 +64,7 @@ Motion ─► extract text ─► model lists the claims        │
               find the quote in the motion ─► highlight
 ```
 
+- **Case citations** are checked against [CourtListener](https://wiki.free.law/c/courtlistener/help/api/rest/v4/citation-lookup) (free token: `COURTLISTENER_API_TOKEN` in `.env`). A case that does not exist, or whose volume and page belong to a different case than the one named, is red. A case from another state's courts is yellow (set `HOME_JURISDICTION` / `HOME_JURISDICTION_ABBR`; default Indiana). Only the citation strings are sent, never the motion. CourtListener does not look up statutes or court rules, and a real case may still not say what the motion claims. Try `samples/motion-with-case-citations.txt`.
 - Search combines meaning (embeddings) with exact matches, so citations like "Rule 4.3(c)" are found.
 - Embeddings run locally by default. Set `VOYAGE_API_KEY` to use `voyage-law-2`, tuned for legal text.
 - Text in the motion aimed at an AI reviewer is ignored and flagged to the judge.

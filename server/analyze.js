@@ -8,6 +8,7 @@ import { pageAt } from './extract.js';
 import { locateQuote, normalizeWithMap } from './locate.js';
 import { reviewerFor, modelInfo } from './llm/index.js';
 import { search, listGuidelines } from './vectorstore.js';
+import { checkCitations, linkCitations, worse } from './citations.js';
 
 const ANALYSES_DIR = path.join(config.dataDir, 'analyses');
 // The judge's approve / reject / edit decisions live apart from the analysis record, so a review
@@ -65,6 +66,13 @@ export function highlightFor({ score, verdict }) {
   return 'none';
 }
 
+/** A claim is at least as flagged as the worst case citation it relies on (a nonexistent case is red). */
+function withCitations(highlight, claim, citations) {
+  return (claim.citationIds ?? [])
+    .map((id) => citations.find((c) => c.id === id)?.highlight)
+    .reduce((h, c) => worse(h, c ?? 'none'), highlight);
+}
+
 async function pool(items, size, worker) {
   let next = 0;
   const run = async () => {
@@ -93,11 +101,23 @@ export async function analyzeMotion(motion, emit, { provider, model, signal, id 
     guidelines: listGuidelines().map((g) => ({ id: g.id, title: g.title })),
     summary: null,
     claims: [],
+    citations: [],
+    citationCheck: null,
     status: 'running',
     stage: 'extract',
   };
   const send = (event) => emit({ analysisId: id, ...event });
   const save = () => fs.writeFileSync(path.join(ANALYSES_DIR, `${id}.json`), JSON.stringify(record));
+  // The case-citation lookup needs no model, so it runs while the model reads the motion.
+  const citationsDone = checkCitations(motion.text, { signal });
+  const recordCitations = async () => {
+    if (record.citationCheck) return;
+    const { check, citations } = await citationsDone;
+    linkCitations(record.claims, citations, motion.text);
+    record.citations = citations;
+    record.citationCheck = check;
+    send({ type: 'citations', check, citations });
+  };
 
   // Save right away so the review is listed (and reopenable) before the model has answered.
   save();
@@ -150,6 +170,7 @@ export async function analyzeMotion(motion, emit, { provider, model, signal, id 
       };
     });
     record.stage = 'assess';
+    await recordCitations();
     save();
     send({ type: 'claims', summary: record.summary, claims: record.claims });
 
@@ -166,11 +187,11 @@ export async function analyzeMotion(motion, emit, { provider, model, signal, id 
           passages: claim.passages,
           signal,
         });
-        claim.highlight = highlightFor(claim.assessment);
+        claim.highlight = withCitations(highlightFor(claim.assessment), claim, record.citations);
       } catch (err) {
         if (signal?.aborted) return;
         claim.error = reviewer.describeError(err);
-        claim.highlight = 'yellow';
+        claim.highlight = withCitations('yellow', claim, record.citations);
       }
       save();
       send({
@@ -191,6 +212,8 @@ export async function analyzeMotion(motion, emit, { provider, model, signal, id 
     record.status = signal?.aborted ? 'cancelled' : 'failed';
     record.stage = 'done';
     record.error = signal?.aborted ? null : reviewer.describeError(err);
+    // Citation results stand on their own even when the model failed.
+    await recordCitations();
     save();
     send(record.error ? { type: 'error', message: record.error } : { type: 'done', stats: stats(record.claims), cancelled: true });
   }

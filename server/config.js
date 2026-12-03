@@ -66,6 +66,12 @@ export const config = {
   passagesPerQuery: Number(env.PASSAGES_PER_QUERY ?? 4),
   maxPassagesPerClaim: Number(env.MAX_PASSAGES_PER_CLAIM ?? 8),
 
+  // Case-citation check (CourtListener). Free token: https://www.courtlistener.com/sign-in/ then your profile's API page.
+  courtlistenerToken: env.COURTLISTENER_API_TOKEN || undefined,
+  // Cases from other states' courts are flagged as out-of-state authority. `abbr` is how this state's
+  // courts and reporters are abbreviated in citations, e.g. "(Ind. Ct. App. 2019)" or "878 Ind. App. 12".
+  homeJurisdiction: { name: env.HOME_JURISDICTION || 'Indiana', abbr: env.HOME_JURISDICTION_ABBR || 'Ind.' },
+
   // Highlight thresholds (score is 0–100, higher = better supported)
   redBelow: Number(env.RED_BELOW ?? 40),
   yellowBelow: Number(env.YELLOW_BELOW ?? 75),

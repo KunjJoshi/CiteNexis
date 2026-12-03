@@ -491,6 +491,10 @@ function applyEvent(r, ev) {
     case 'warning':
       r.warning = ev.message;
       break;
+    case 'citations':
+      r.citations = ev.citations;
+      r.citationCheck = ev.check;
+      break;
     case 'claims':
       r.summary = ev.summary;
       r.claims = ev.claims;
@@ -615,6 +619,63 @@ function counts() {
   };
 }
 
+// ---- case citations (CourtListener) ---------------------------------------------------
+
+const CITATION_STATUS = {
+  found: 'Case found',
+  ambiguous: 'Several matches',
+  not_found: 'Not found',
+  unknown_reporter: 'Unknown reporter',
+  not_checked: 'Not checked',
+};
+
+const citationsOf = (r) => r?.citations ?? [];
+const citationById = (id) => citationsOf(current).find((c) => c.id === id);
+/** A citation that points somewhere other than the case the motion names. */
+const misnamed = (c) => c.status === 'found' && c.nameMatches === false;
+
+/** Flagged citations, drawn as their own highlights so each one shows in the motion even outside a claim. */
+function citationMarks() {
+  return citationsOf(current).filter((c) => c.highlight === 'red' || c.highlight === 'yellow');
+}
+
+function citationStatusLabel(c) {
+  if (misnamed(c)) return 'Wrong case name';
+  if (c.jurisdiction === 'out_of_state' && c.highlight === 'yellow' && c.status === 'found') return 'Out of state';
+  return CITATION_STATUS[c.status] ?? c.status;
+}
+
+function caseLinks(c) {
+  return c.cases.length
+    ? el('div.cite-cases', {},
+        c.cases.map((k) =>
+          el('div', {},
+            k.url ? el('a', { href: k.url, target: '_blank', rel: 'noopener noreferrer', onclick: (e) => e.stopPropagation() }, k.name) : k.name,
+            k.date ? ` (${k.date.slice(0, 4)})` : '',
+          ),
+        ),
+      )
+    : null;
+}
+
+function citationRow(c) {
+  return el(`div.cite.h-${c.highlight}`, {},
+    el('div.cite-head', {},
+      el('span.cite-text', {}, c.normalized),
+      el(`span.cite-status.h-${c.highlight}`, {}, citationStatusLabel(c)),
+    ),
+    el('div.cite-headline', {}, c.headline),
+    caseLinks(c),
+  );
+}
+
+/** Banner when the citation check did not run, so silence is never mistaken for "all citations are real". */
+function citationBanner(r) {
+  const check = r.citationCheck;
+  if (!check || check.status === 'complete' || check.status === 'cancelled') return null;
+  return el('div.banner.warn', {}, check.message);
+}
+
 function renderSummary() {
   if (!current) return;
   const s = current.summary;
@@ -638,9 +699,18 @@ function renderSummary() {
         ? el('div.banner', {}, el('b', {}, 'The motion contains text aimed at an AI reviewer, which was ignored: '), `“${s.embeddedInstructions}”`)
         : null,
       current.warning ? el('div.banner.warn', {}, current.warning) : null,
+      citationBanner(current),
       current.error ? el('div.banner', {}, current.error) : null,
     ),
     el('div.stats', {},
+      current.citationCheck?.status === 'complete'
+        ? stat(
+            citationsOf(current).some((c) => c.highlight === 'red') ? 'red' : 'clear',
+            citationsOf(current).filter((c) => c.highlight === 'red').length,
+            'Bad citations',
+            `of ${citationsOf(current).length} cases cited`,
+          )
+        : null,
       stat('red', n.red, 'Red', `< ${thresholds.redBelow}`),
       stat('yellow', n.yellow, 'Yellow', `${thresholds.redBelow}–${thresholds.yellowBelow - 1}`),
       stat('clear', n.clear, 'Clear', `≥ ${thresholds.yellowBelow}`),
@@ -663,7 +733,7 @@ function renderDocument() {
     return;
   }
   const scroll = doc.scrollTop;
-  const segments = buildSegments(current.text, current.claims, current.pageOffsets);
+  const segments = buildSegments(current.text, [...current.claims, ...citationMarks()], current.pageOffsets);
   const nodes = [];
   for (const seg of segments) {
     if (seg.pageStart) nodes.push(el('span.page-break', {}, `Page ${seg.pageStart}`));
@@ -744,6 +814,7 @@ function claimCard(c) {
           el('span.verdict', {}, a ? VERDICT_LABEL[a.verdict] : c.error ? 'Check failed' : 'Checking'),
         ),
         el('div.claim-headline', {}, a?.headline ?? c.error ?? c.claim),
+        claimCitations(c),
         a && c.id !== selectedId ? null : el('div.claim-quote', {}, `“${c.quote}”`),
         c.span ? null : el('div.not-found', {}, 'Could not locate this exact wording in the document.'),
       ),
@@ -751,6 +822,13 @@ function claimCard(c) {
     a ? reviewBox(c) : null,
     a ? claimDetail(c) : null,
   );
+}
+
+/** The case citations a claim relies on; flagged ones always, the rest when the claim is open. */
+function claimCitations(c) {
+  const cites = (c.citationIds ?? []).map(citationById).filter(Boolean);
+  const shown = c.id === selectedId ? cites : cites.filter((x) => x.highlight !== 'none');
+  return shown.length ? el('div.claim-cites', {}, shown.map(citationRow)) : null;
 }
 
 // ---- motion summary tab -----------------------------------------------------------------
@@ -800,7 +878,42 @@ function renderMotionSummary() {
       `${n.total} claims checked: ${n.red} red, ${n.yellow} yellow, ${n.clear} clear. Average support score ${n.avg}. You have decided ${n.decided} of ${n.total}.`),
     red.length ? [el('h3.ms-red', {}, `Issues for the court (${red.length})`), el('ul.issues', {}, red.map(issueItem))] : null,
     yellow.length ? [el('h3.ms-yellow', {}, `Needs verification (${yellow.length})`), el('ul.issues', {}, yellow.map(issueItem))] : null,
+    citationSection(),
   );
+}
+
+function citationSection() {
+  const check = current.citationCheck;
+  if (!check) return null;
+  const cites = [...citationsOf(current)].sort((a, b) => SEVERITY[b.highlight] - SEVERITY[a.highlight] || a.span.start - b.span.start);
+  return [
+    el('h3', {}, `Case citations (${cites.length})`),
+    check.status !== 'complete'
+      ? el('p.ms-muted', {}, check.message ?? 'The citation check was stopped.')
+      : el('p.ms-muted', {},
+          'Checked against CourtListener: whether each cited case exists, matches the case name used, and comes from ',
+          features.homeJurisdiction ?? 'this state',
+          ' courts. A case that exists may still not say what the motion claims. Statutes and court rules are not looked up here; they are checked against the guideline library.'),
+    cites.length
+      ? el('ul.issues', {},
+          cites.map((c) =>
+            el(`li.issue.h-${c.highlight}`, {
+              tabindex: 0,
+              title: 'Show in the motion',
+              onclick: () => showCitation(c),
+            }, citationRow(c)),
+          ),
+        )
+      : check.status === 'complete' ? el('p.ms-muted', {}, 'No case citations found in the motion.') : null,
+  ];
+}
+
+/** Jump to a citation in the motion: open the claim it supports, else just scroll to its highlight. */
+function showCitation(c) {
+  if (c.claimIds?.[0]) return openClaim(c.claimIds[0]);
+  docTab = 'motion';
+  renderDocument();
+  document.querySelector(`#document mark[data-claims~="${c.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 $('#doc-tabs').addEventListener('click', (e) => {
@@ -986,14 +1099,22 @@ function selectClaim(id, { scrollDocument = false, scrollList = false } = {}) {
 
 const tooltip = $('#tooltip');
 
+/** Claims and flagged citations under a highlight, most severe first. */
 function claimsFor(mark) {
   const ids = mark.dataset.claims.split(' ');
-  return current.claims
+  return [...current.claims, ...citationMarks()]
     .filter((c) => ids.includes(c.id))
     .sort((a, b) => SEVERITY[highlightOf(b)] - SEVERITY[highlightOf(a)]);
 }
 
 function tooltipSection(c) {
+  if (c.kind === 'citation') {
+    return el('div', {},
+      el('div.tt-head', {}, el('span.tt-score', {}, c.normalized), el('span.tt-verdict', {}, citationStatusLabel(c))),
+      el('div.tt-headline', {}, c.headline),
+      el('div.tt-source', {}, 'Case-citation check · CourtListener'),
+    );
+  }
   const a = c.assessment;
   if (!a) {
     return el('div', {},
@@ -1062,8 +1183,14 @@ docEl.addEventListener('focusout', () => (tooltip.hidden = true));
 docEl.addEventListener('click', (e) => {
   const mark = e.target.closest('mark');
   if (!mark) return;
-  const [first] = claimsFor(mark);
-  if (first) selectClaim(first.id, { scrollList: true });
+  const items = claimsFor(mark);
+  // Open the claim under the highlight; a citation outside any claim opens its entry on the Summary tab.
+  const claim = items.find((c) => c.kind !== 'citation') ?? current.claims.find((c) => items[0]?.claimIds?.includes(c.id));
+  if (claim) selectClaim(claim.id, { scrollList: true });
+  else if (items[0]) {
+    docTab = 'summary';
+    renderDocument();
+  }
 });
 docEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('mark')) e.target.click();
@@ -1150,7 +1277,7 @@ function initFontScaler() {
 
 api('/api/config').then((c) => {
   if (c.thresholds) thresholds = c.thresholds;
-  Object.assign(features, c.features ?? {});
+  Object.assign(features, c.features ?? {}, { homeJurisdiction: c.homeJurisdiction });
   if (current) {
     renderSummary();
     renderClaims();

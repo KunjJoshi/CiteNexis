@@ -895,3 +895,18 @@ button.primary.small { padding: 4px 12px; font-size: 12px; }
   filter: brightness(1.1);
 }
 
+
+/* ---- case citations (CourtListener) ---- */
+.claim-cites { display: grid; gap: 6px; margin-top: 6px; }
+.cite { font-size: 13px; border-left: 3px solid var(--green-line); padding: 2px 0 2px 8px; min-width: 0; }
+.cite.h-red { border-left-color: var(--red-line); }
+.cite.h-yellow { border-left-color: var(--yellow-line); }
+.issue .cite { border-left: none; padding: 0; flex: 1; }
+.cite-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.cite-text { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cite-status { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; color: var(--green); }
+.cite-status.h-red { color: var(--red); }
+.cite-status.h-yellow { color: var(--yellow); }
+.cite-headline { color: var(--ink-2); overflow-wrap: anywhere; }
+.cite-cases { color: var(--ink-3); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.cite-cases a { color: var(--accent); }

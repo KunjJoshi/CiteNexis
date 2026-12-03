@@ -1,0 +1,41 @@
+IN THE ALLEN SUPERIOR COURT, FAMILY RELATIONS DIVISION
+STATE OF INDIANA
+
+IN RE THE MARRIAGE OF:
+JORDAN PARKER, Petitioner,
+and
+CASEY PARKER, Respondent.
+
+Cause No. (sample, fictional parties)
+
+PETITIONER'S MOTION TO MODIFY PARENTING TIME
+
+Petitioner Jordan Parker, self-represented, asks the Court to give Petitioner parenting time every other weekend from Friday at 6:00 p.m. to Sunday at 6:00 p.m., in addition to the current Wednesday evening schedule.
+
+I. ARGUMENT
+
+A. The Court may modify parenting time when it serves the child's best interests.
+
+Indiana courts give trial judges broad discretion in family matters, and appellate courts defer to the trial court's findings. Kirk v. Kirk, 770 N.E.2d 304 (Ind. 2002).
+
+B. The Court must weigh a proposed relocation against the child's best interests.
+
+When one parent moves, the court considers the reasons for the move and its effect on the child. Baxendale v. Raich, 878 N.E.2d 1252 (Ind. 2008).
+
+C. A parent who has more parenting time is entitled to an automatic increase.
+
+Once a parent has exercised midweek parenting time for six months, that parent is entitled to alternating weekends as a matter of right. Hartwell v. Hartwell, 212 N.E.3d 845 (Ind. 2023).
+
+D. Courts favor the parent who stays in the child's home community.
+
+A custodial parent's move may be restricted to protect the child's stability. In re Marriage of Burgess, 913 P.2d 473 (Cal. 1996).
+
+II. CONCLUSION
+
+Petitioner asks the Court to add alternating weekend parenting time to the current schedule.
+
+Respectfully submitted,
+/s/ Jordan Parker, Petitioner, self-represented
+
+---
+Note for testers: Kirk and Baxendale are real Indiana Supreme Court cases. Hartwell is invented and should be flagged red. Burgess is a real California case and should be flagged as out-of-state authority.
