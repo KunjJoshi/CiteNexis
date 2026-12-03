@@ -18,18 +18,19 @@ Fact-checks a motion against the court's own rules. Upload guidelines (rules, st
 
 Hover a highlight for the reason; click it for the evidence.
 
+> [!IMPORTANT]
 > Scores show how well the *uploaded guidelines* support a claim. They're a starting point, not a ruling, and the model can be wrong.
 
 ## Run it
 
 ```bash
 npm install
-cp .env.example .env    # optional: add an API key
-npm start               # http://localhost:3000
-npm test
+cp .env.example .env
+npm start   # http://localhost:3000
 ```
 
-**Try it:** add `samples/ashford-local-rules.txt` as a guideline, then review `samples/motion-to-dismiss.txt`. It has three deliberate errors.
+> [!TIP]
+> **Try it:** add `samples/ashford-local-rules.txt` as a guideline, then review `samples/motion-to-dismiss.txt`. It has three deliberate errors.
 
 To start over, stop the server and delete the `data/` folder.
 
@@ -49,26 +50,55 @@ You pick the model for each review, above the drop zone.
 - OpenAI is always shown; without a key it says how to add one. The others appear once their key is set.
 - Restart the server after editing `.env`.
 
+> [!WARNING]
+> Gemini's free tier may use what you send for training. Don't use it for confidential filings; use Ollama to keep everything on your computer.
+
 ## How it works
 
-```
-Guidelines ─► extract text ─► chunk ─► embed ─► LanceDB (vector + full-text search)
-                                                        │
-Motion ─► extract text ─► model lists the claims        │
-                               │                        │
-              for each claim ─► search the guidelines ◄─┘
-                               │
-                               ▼
-              model checks the claim against the passages ─► score, verdict, evidence
-                               │
-              find the quote in the motion ─► highlight
+```mermaid
+flowchart TD
+    G[Guidelines] --> GX[Extract text] --> CH[Split into passages] --> EM[Embed] --> DB[(LanceDB<br/>vector + full-text search)]
+
+    M[Motion] --> MX[Extract text]
+    MX --> CL[Model lists the claims]
+    MX --> CS[Pull out citation strings<br/>e.g. 913 P.2d 473]
+
+    CL --> SR[For each claim:<br/>search the guidelines]
+    DB --> SR
+    SR --> CK[Model checks the claim<br/>against the passages]
+    CK --> SC[Score, verdict, evidence]
+
+    CS --> API[CourtListener lookup]
+    API --> JD[Does the case exist? Right name?<br/>Which state is it really from?]
+    JD --> SC
+
+    SC --> HL[Find the quote in the motion<br/>and highlight it]
 ```
 
-- **Case citations** are checked against [CourtListener](https://wiki.free.law/c/courtlistener/help/api/rest/v4/citation-lookup) (free token: `COURTLISTENER_API_TOKEN` in `.env`). A case that does not exist, or whose volume and page belong to a different case than the one named, is red. A case from another state's courts is yellow (set `HOME_JURISDICTION` / `HOME_JURISDICTION_ABBR`; default Indiana). Only the citation strings are sent, never the motion. CourtListener does not look up statutes or court rules, and a real case may still not say what the motion claims. Try `samples/motion-with-case-citations.txt`.
+The case-citation lookup doesn't need the model, so it runs at the same time as the claim checks. A claim is flagged at least as severely as the worst citation it relies on.
+
 - Search combines meaning (embeddings) with exact matches, so citations like "Rule 4.3(c)" are found.
 - Embeddings run locally by default. Set `VOYAGE_API_KEY` to use `voyage-law-2`, tuned for legal text.
 - Text in the motion aimed at an AI reviewer is ignored and flagged to the judge.
 - Everything is saved in `data/` (git-ignored). Scanned PDFs need OCR first.
+
+### Case citations
+
+Each case the motion cites is checked against [CourtListener](https://wiki.free.law/c/courtlistener/help/api/rest/v4/citation-lookup). Add a free token as `COURTLISTENER_API_TOKEN` in `.env`.
+
+| Highlight | When |
+|---|---|
+| **Red** | No case at that volume and page |
+| **Red** | The volume and page belong to a different case than the one named |
+| **Red** ("Wrong court") | Labeled as a home-state case, e.g. "(Ind. 1996)", but CourtListener shows it's from somewhere else |
+| **Yellow** | A real case from another state's courts |
+
+Where a case comes from is judged by CourtListener's record (its parallel citations, such as `13 Cal. 4th 25`, and the regional reporter), not by the motion's label.
+
+Only the citation strings (like `878 N.E.2d 1252`) are sent, never the motion. CourtListener doesn't look up statutes or court rules, and a real case may still not say what the motion claims. Try `samples/motion-with-case-citations.txt`.
+
+> [!IMPORTANT]
+> The home state defaults to Indiana. Outside Indiana, set `HOME_JURISDICTION` and `HOME_JURISDICTION_ABBR` in `.env`, or every local case will be flagged as out-of-state.
 
 ## Project layout
 
@@ -85,6 +115,7 @@ Motion ─► extract text ─► model lists the claims        │
 │   ├── embeddings.js     turns passages into vectors
 │   ├── vectorstore.js    stores and searches the guidelines
 │   ├── locate.js         finds each quoted claim in the motion
+│   ├── citations.js      checks case citations against CourtListener
 │   └── llm/
 │       ├── index.js      picks the provider for a review
 │       ├── prompts.js    prompts and output checks
@@ -105,4 +136,4 @@ Motion ─► extract text ─► model lists the claims        │
 
 ## Deploying
 
-`render.yaml` deploys the Dockerfile to Render. Set `OPENAI_API_KEY` there. There is no sign-in, so anyone with the URL can use the app, and Ollama isn't available.
+`render.yaml` deploys the Dockerfile to Render. Set `OPENAI_API_KEY` there (and `COURTLISTENER_API_TOKEN` for the case-citation check). Ollama isn't available on Render.
