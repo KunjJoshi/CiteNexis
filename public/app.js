@@ -627,7 +627,10 @@ const CITATION_STATUS = {
   not_found: 'Not found',
   unknown_reporter: 'Unknown reporter',
   not_checked: 'Not checked',
+  in_guidelines: 'In guidelines',
+  not_in_guidelines: 'Not in guidelines',
 };
+const isStatute = (c) => c.type === 'statute';
 
 const citationsOf = (r) => r?.citations ?? [];
 const citationById = (id) => citationsOf(current).find((c) => c.id === id);
@@ -709,7 +712,7 @@ function renderSummary() {
             citationsOf(current).some((c) => c.highlight === 'red') ? 'red' : 'clear',
             citationsOf(current).filter((c) => c.highlight === 'red').length,
             'Bad citations',
-            `of ${citationsOf(current).length} cases cited`,
+            `of ${citationsOf(current).filter((c) => !isStatute(c)).length} cases cited`,
           )
         : null,
       stat('red', n.red, 'Red', `< ${thresholds.redBelow}`),
@@ -888,13 +891,14 @@ function citationSection() {
   if (!check) return null;
   const cites = [...citationsOf(current)].sort((a, b) => SEVERITY[b.highlight] - SEVERITY[a.highlight] || a.span.start - b.span.start);
   return [
-    el('h3', {}, `Case citations (${cites.length})`),
+    el('h3', {}, `Citations (${cites.length})`),
     check.status !== 'complete'
       ? el('p.ms-muted', {}, check.message ?? 'The citation check was stopped.')
       : el('p.ms-muted', {},
-          'Checked against CourtListener: whether each cited case exists, matches the case name used, and comes from ',
+          'Cases are checked against CourtListener: whether each cited case exists, matches the case name used, and comes from ',
           features.homeJurisdiction ?? 'this state',
-          ' courts. A case that exists may still not say what the motion claims. Statutes and court rules are not looked up here; they are checked against the guideline library.'),
+          ' courts. A case that exists may still not say what the motion claims.'),
+    el('p.ms-muted', {}, 'Statutes are looked up in the guideline library. One that isn\'t there is flagged so it can be added and checked.'),
     cites.length
       ? el('ul.issues', {},
           cites.map((c) =>
@@ -905,7 +909,7 @@ function citationSection() {
             }, citationRow(c)),
           ),
         )
-      : check.status === 'complete' ? el('p.ms-muted', {}, 'No case citations found in the motion.') : null,
+      : check.status === 'complete' ? el('p.ms-muted', {}, 'No case or statute citations found in the motion.') : null,
   ];
 }
 
@@ -1113,7 +1117,7 @@ function tooltipSection(c) {
     return el('div', {},
       el('div.tt-head', {}, el('span.tt-score', {}, c.normalized), el('span.tt-verdict', {}, citationStatusLabel(c))),
       el('div.tt-headline', {}, c.headline),
-      el('div.tt-source', {}, 'Case-citation check · CourtListener'),
+      el('div.tt-source', {}, isStatute(c) ? 'Statute check · guideline library' : 'Case-citation check · CourtListener'),
     );
   }
   const a = c.assessment;

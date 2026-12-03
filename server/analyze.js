@@ -9,6 +9,7 @@ import { locateQuote, normalizeWithMap } from './locate.js';
 import { reviewerFor, modelInfo } from './llm/index.js';
 import { search, listGuidelines } from './vectorstore.js';
 import { checkCitations, linkCitations, worse } from './citations.js';
+import { checkStatutes } from './statutes.js';
 
 const ANALYSES_DIR = path.join(config.dataDir, 'analyses');
 // The judge's approve / reject / edit decisions live apart from the analysis record, so a review
@@ -110,9 +111,12 @@ export async function analyzeMotion(motion, emit, { provider, model, signal, id 
   const save = () => fs.writeFileSync(path.join(ANALYSES_DIR, `${id}.json`), JSON.stringify(record));
   // The case-citation lookup needs no model, so it runs while the model reads the motion.
   const citationsDone = checkCitations(motion.text, { signal });
+  // Statutes aren't in CourtListener; they're looked up in the guideline library instead.
+  const statutesDone = checkStatutes(motion.text, { searchFn: search, signal });
   const recordCitations = async () => {
     if (record.citationCheck) return;
-    const { check, citations } = await citationsDone;
+    const [{ check, citations: cases }, statutes] = await Promise.all([citationsDone, statutesDone]);
+    const citations = [...cases, ...statutes].sort((a, b) => a.span.start - b.span.start);
     linkCitations(record.claims, citations, motion.text);
     record.citations = citations;
     record.citationCheck = check;

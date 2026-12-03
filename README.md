@@ -95,7 +95,9 @@ Each case the motion cites is checked against [CourtListener](https://wiki.free.
 
 Where a case comes from is judged by CourtListener's record (its parallel citations, such as `13 Cal. 4th 25`, and the regional reporter), not by the motion's label.
 
-Only the citation strings (like `878 N.E.2d 1252`) are sent, never the motion. CourtListener doesn't look up statutes or court rules, and a real case may still not say what the motion claims. Try `samples/motion-with-case-citations.txt`.
+Only the citation strings (like `878 N.E.2d 1252`) are sent, never the motion. A real case may still not say what the motion claims. Try `samples/motion-with-case-citations.txt`.
+
+CourtListener doesn't cover statutes, so statutes (like `Ind. Code § 31-17-2.2-1` or `42 U.S.C. § 1983`) are looked up in the guideline library instead. One that isn't there is yellow ("Not in guidelines"); add it as a guideline to check it. This lookup stays on your computer.
 
 > [!IMPORTANT]
 > The home state defaults to Indiana. Outside Indiana, set `HOME_JURISDICTION` and `HOME_JURISDICTION_ABBR` in `.env`, or every local case will be flagged as out-of-state.
