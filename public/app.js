@@ -646,6 +646,7 @@ function citationStatusLabel(c) {
   if (misnamed(c)) return 'Wrong case name';
   if (c.wrongCourt) return 'Wrong court';
   if (c.jurisdiction === 'out_of_state' && c.highlight === 'yellow' && c.status === 'found') return 'Out of state';
+  if (c.wrongYear && c.highlight === 'yellow') return 'Wrong year';
   return CITATION_STATUS[c.status] ?? c.status;
 }
 

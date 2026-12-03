@@ -28,7 +28,7 @@ export function candidateText(text) {
   for (const m of text.matchAll(CANDIDATE)) {
     if (joined) joined += '; ';
     parts.push({ at: joined.length, from: m.index, length: m[0].length });
-    joined += m[0];
+    joined += m[0].replace(/\s/g, ' '); // a line break inside a citation (common in PDFs) stops CourtListener matching it; same length, so positions still map back
   }
   return { joined, parts };
 }
@@ -105,6 +105,22 @@ const FEDERAL_COURT = /(\bCir\.|^[A-Z]\.\s?D\.|\bD\.\s?[A-Z]|Fed\.\s?Cl\.|Bankr\
 export function courtAfter(text, end) {
   const m = text.slice(end, end + 120).match(/^[^()\n]{0,40}?\(([^()]*?)\s*\d{4}\)/);
   return m ? m[1].replace(/,\s*$/, '').trim() : null;
+}
+
+/** The year in the parenthetical after a citation: "(Ind. Ct. App. 2019)" -> 2019 (null for none). */
+export function yearAfter(text, end) {
+  const m = text.slice(end, end + 120).match(/^[^()\n]{0,40}?\([^()]*?(\d{4})\)/);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * The year the case was decided, if the motion's year is off by more than one. A year either way is allowed:
+ * a case decided in late December is often reported the next year. Null when they agree or either is unknown.
+ */
+export function wrongYear(text, end, cluster) {
+  const cited = yearAfter(text, end);
+  const decided = cluster?.date_filed && !cluster.date_filed_is_approximate ? Number(cluster.date_filed.slice(0, 4)) : null;
+  return cited && decided && Math.abs(cited - decided) > 1 ? { cited, decided } : null;
 }
 
 function reporterOf(normalized) {
@@ -281,6 +297,8 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
   const jurisdiction = actual?.jurisdiction ?? claimed;
   const wrongCourt = Boolean(claimed === 'home' && actual && actual.jurisdiction !== 'home');
   const nameOk = status === 'found' ? nameMatches(text, entry.start, cases.map((c) => c.name)) : null;
+  // Only meaningful for the right case: a misnamed citation is already red for a bigger reason.
+  const year = status === 'found' && nameOk !== false ? wrongYear(text, entry.end, entry.clusters?.[0]) : null;
 
   let highlight = 'none';
   let headline;
@@ -310,6 +328,10 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
       ? ` Out-of-state authority (${court}), not binding in ${home.name} courts.`
       : ` Out-of-state authority: it is ${actual.source}, not binding in ${home.name} courts.`;
   }
+  if (year) {
+    highlight = worse(highlight, 'yellow');
+    headline += ` The motion gives the year as ${year.cited}, but the case was decided in ${year.decided}.`;
+  }
   return {
     id: `cite${i + 1}`,
     kind: 'citation',
@@ -321,6 +343,7 @@ export function describeCitation(entry, text, i, home = config.homeJurisdiction)
     jurisdiction,
     wrongCourt,
     nameMatches: nameOk,
+    wrongYear: year,
     cases,
     headline,
     highlight,

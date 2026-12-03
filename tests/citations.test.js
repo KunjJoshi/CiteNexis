@@ -11,6 +11,8 @@ import {
   jurisdictionOf,
   actualJurisdiction,
   nameMatches,
+  yearAfter,
+  wrongYear,
   unrecognizedCitations,
 } from '../server/citations.js';
 
@@ -314,4 +316,43 @@ test('a wrong-court flag says in plain words what the case is', () => {
   const bare = 'Doe v. Roe, 1 So. 3d 2 (Ind. 2010).';
   const c = describeCitation(entry('1 So. 3d 2', [], bare), bare, 0, HOME);
   assert.match(c.headline, /but it is from another state: the Southern Reporter \(So\. 3d\) does not publish Indiana cases\./);
+});
+
+test('a citation broken across lines is sent on one line, and positions still map back', async () => {
+  const text = 'Deference applies. Baxendale v. Raich, 878 N.E.2d\n1252 (Ind. 2008).';
+  const seen = [];
+  const found = await lookupCitations(text, { fetchImpl: fakeFetch({ seen }) });
+  assert.ok(seen[0].text.includes('878 N.E.2d 1252'));
+  assert.equal(found.length, 1);
+  assert.equal(text.slice(found[0].start, found[0].end), '878 N.E.2d\n1252');
+});
+
+test('wrong year: yellow when off by more than one year, allowed within one', () => {
+  const entry = (text) => {
+    const start = text.indexOf('770');
+    return { citation: '770 N.E.2d 304', normalized_citations: ['770 N.E.2d 304'], status: 200, start, end: start + 14,
+      clusters: [{ case_name: 'Kirk v. Kirk', date_filed: '2002-06-20', citations: [{ volume: 2002, reporter: 'Ind. LEXIS', page: '518' }] }] };
+  };
+  const off = 'Kirk v. Kirk, 770 N.E.2d 304 (Ind. 1985).';
+  const c = describeCitation(entry(off), off, 0, HOME);
+  assert.equal(c.highlight, 'yellow');
+  assert.deepEqual(c.wrongYear, { cited: 1985, decided: 2002 });
+  assert.match(c.headline, /year as 1985, but the case was decided in 2002/);
+
+  const near = 'Kirk v. Kirk, 770 N.E.2d 304 (Ind. 2003).';
+  assert.equal(describeCitation(entry(near), near, 0, HOME).highlight, 'none');
+  const right = 'Kirk v. Kirk, 770 N.E.2d 304, 306 (Ind. 2002).';
+  assert.equal(describeCitation(entry(right), right, 0, HOME).wrongYear, null);
+});
+
+test('wrong year: skipped for approximate dates, missing years, and misnamed cases', () => {
+  assert.equal(wrongYear('X, 1 N.E.2d 2 (Ind. 1950).', 13, { date_filed: '2002-01-01', date_filed_is_approximate: true }), null);
+  assert.equal(wrongYear('X, 1 N.E.2d 2.', 13, { date_filed: '2002-01-01' }), null);
+  assert.equal(yearAfter('X, 1 N.E.2d 2, 5 (Ind. Ct. App. 2019).', 13), 2019);
+  const text = 'Smith v. Jones, 770 N.E.2d 304 (Ind. 1985).';
+  const start = text.indexOf('770');
+  const c = describeCitation({ citation: '770 N.E.2d 304', normalized_citations: ['770 N.E.2d 304'], status: 200, start, end: start + 14,
+    clusters: [{ case_name: 'Kirk v. Kirk', date_filed: '2002-06-20' }] }, text, 0, HOME);
+  assert.equal(c.highlight, 'red'); // wrong case name is the bigger problem
+  assert.equal(c.wrongYear, null);
 });
