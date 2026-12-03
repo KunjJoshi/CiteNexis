@@ -910,3 +910,71 @@ button.primary.small { padding: 4px 12px; font-size: 12px; }
 .cite-headline { color: var(--ink-2); overflow-wrap: anywhere; }
 .cite-cases { color: var(--ink-3); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
 .cite-cases a { color: var(--accent); }
+
+/* ---- PDF report (printed through the browser's print dialog; see report.js) ---- */
+.doc-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.doc-tools .font-scaler { margin-bottom: 0; }
+.tool-btn {
+  font: inherit; font-size: 12px; font-weight: 600; padding: 5px 10px; cursor: pointer;
+  color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px;
+}
+.tool-btn:hover:not(:disabled) { color: var(--ink); background: var(--surface); }
+.tool-btn:disabled { opacity: 0.45; cursor: default; }
+#print-report { display: none; }
+
+@media print {
+  @page { margin: 18mm 16mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > :not(#print-report) { display: none !important; }
+  #print-report { display: block; }
+}
+
+.rp { color: #111; background: #fff; font: 10.5pt/1.5 var(--sans, system-ui, sans-serif); }
+.rp h1 { font: 600 19pt/1.25 var(--serif, Georgia, serif); margin: 2px 0 10px; }
+.rp h2 { font-size: 13pt; margin: 22px 0 8px; padding-bottom: 3px; border-bottom: 1px solid #bbb; break-after: avoid; }
+.rp h3 { font-size: 11pt; margin: 16px 0 8px; break-after: avoid; }
+.rp h5 { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.05em; color: #555; margin: 10px 0 3px; break-after: avoid; }
+.rp p { margin: 0 0 6px; }
+.rp ul, .rp ol { margin: 0 0 6px; padding-left: 20px; }
+.rp-kicker { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.08em; color: #666; }
+.rp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; }
+.rp-fact { display: contents; }
+.rp-fact dt { font-weight: 600; color: #444; }
+.rp-fact dd { margin: 0; }
+.rp-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 8px; }
+.rp-stats div { border: 1px solid #ccc; border-radius: 4px; padding: 4px 9px; display: flex; flex-direction: column; min-width: 70px; }
+.rp-stats b { font-size: 13pt; }
+.rp-stats span { font-size: 8pt; color: #555; }
+.rp-disclaimer, .rp-muted { color: #555; font-size: 9pt; }
+.rp-warn { border: 1px solid #c0392b; background: #fdf0ee; padding: 6px 9px; border-radius: 4px; font-size: 9.5pt; }
+.rp-group.rp-red { color: #b03a2e; }
+.rp-group.rp-yellow { color: #8a6d00; }
+.rp-group.rp-none { color: #2e7d4f; }
+.rp-claim { border-left: 3px solid #bbb; padding: 2px 0 6px 12px; margin: 0 0 16px; }
+/* Long claims may span pages; keep the small pieces whole instead, so pages don't end half empty. */
+.rp-claim-head, .rp-claim-text { break-after: avoid; }
+.rp-quote, .rp-evidence, .rp-note { break-inside: avoid; }
+.rp-claim.rp-red { border-left-color: #c0392b; }
+.rp-claim.rp-yellow { border-left-color: #d4a600; }
+.rp-claim.rp-none { border-left-color: #3c9a62; }
+.rp-claim-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 9pt; }
+.rp-score { font-weight: 700; font-size: 11pt; min-width: 22px; }
+.rp-verdict { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.rp-meta { color: #555; }
+.rp-decision { margin-left: auto; font-weight: 600; border: 1px solid #888; border-radius: 3px; padding: 0 5px; }
+.rp-claim-text { font-weight: 600; margin: 4px 0 4px; }
+.rp-quote, .rp-evidence blockquote { margin: 3px 0 6px; padding-left: 10px; border-left: 2px solid #ddd; color: #333; font-family: var(--serif, Georgia, serif); }
+.rp-label { font-family: var(--sans, system-ui, sans-serif); font-size: 8.5pt; color: #666; }
+.rp-finding { font-style: italic; }
+.rp-src { font-size: 8.5pt; color: #555; }
+.rp-rel { text-transform: capitalize; font-weight: 600; }
+.rp-note { background: #f4f4f4; padding: 4px 8px; border-radius: 3px; white-space: pre-wrap; }
+.rp-cites li { margin-bottom: 3px; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+.rp-table th, .rp-table td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom: 1px solid #ddd; }
+.rp-table th { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.04em; color: #555; }
+.rp-table td:first-child { white-space: nowrap; font-weight: 600; }
+.rp-table tr { break-inside: avoid; }
+.rp-table tr.rp-red td:nth-child(2) { color: #b03a2e; font-weight: 600; }
+.rp-table tr.rp-yellow td:nth-child(2) { color: #8a6d00; font-weight: 600; }
+.rp-foot { margin-top: 24px; padding-top: 6px; border-top: 1px solid #ccc; font-size: 8pt; color: #666; }

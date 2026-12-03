@@ -1,5 +1,6 @@
 import { buildSegments, highlightOf, SEVERITY } from './segments.js';
 import { initTour } from './tour.js';
+import { buildReport } from './report.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -683,6 +684,7 @@ function citationBanner(r) {
 
 function renderSummary() {
   if (!current) return;
+  $('#save-pdf').disabled = !current.summary;
   const s = current.summary;
   const n = counts();
   const stat = (cls, value, label, sub) =>
@@ -1302,3 +1304,18 @@ const linked = location.hash.match(/^#review\/([0-9a-f-]{36})$/);
 navigate(linked ? linked[1] : null, { push: false });
 initTour();
 initFontScaler();
+
+// ---- PDF report ----------------------------------------------------------------------------
+// The browser's print dialog does the PDF ("Save as PDF"), so the review never leaves this computer.
+
+$('#save-pdf').addEventListener('click', () => {
+  if (!current) return;
+  $('#print-report').replaceChildren(
+    buildReport(current, { el, VERDICT_LABEL, CATEGORY_LABEL, citationStatusLabel, decisionLabel, sourceLabel, highlightOf, thresholds }),
+  );
+  // The PDF's suggested filename comes from the page title.
+  const title = document.title;
+  document.title = `${(current.name || 'motion').replace(/\.[a-z0-9]+$/i, '')} - review`;
+  window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+  window.print();
+});

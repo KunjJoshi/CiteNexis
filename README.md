@@ -81,6 +81,7 @@ The case-citation lookup doesn't need the model, so it runs at the same time as 
 - Embeddings run locally by default. Set `VOYAGE_API_KEY` to use `voyage-law-2`, tuned for legal text.
 - Text in the motion aimed at an AI reviewer is ignored and flagged to the judge.
 - Everything is saved in `data/` (git-ignored). Scanned PDFs need OCR first.
+- **Save as PDF** (above the motion) prints a report of the review: the summary, every claim with its analysis and guideline evidence, the citation results, and your decisions and notes. Choose *Save as PDF* in the print dialog; nothing is uploaded.
 
 ### Case citations
 
