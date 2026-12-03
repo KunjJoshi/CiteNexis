@@ -29,7 +29,7 @@ function el(spec, attrs = {}, ...children) {
     else if (k === 'dataset') Object.assign(node.dataset, v);
     else node.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) node.append(c);
+  for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) node.append(c);
   return node;
 }
 
@@ -867,7 +867,8 @@ function renderMotionSummary() {
   const red = current.claims.filter((c) => highlightOf(c) === 'red').sort(byScore);
   const yellow = current.claims.filter((c) => highlightOf(c) === 'yellow').sort(byScore);
   const n = counts();
-  box.replaceChildren(
+  // Some sections are [heading, list] pairs or null: flatten them, since replaceChildren would print an array as text.
+  box.replaceChildren(...[
     el('h2.ms-title', {}, s.title || current.name),
     el('div.ms-facts', {},
       s.movingParty ? el('div', {}, el('b', {}, 'Moving party'), s.movingParty) : null,
@@ -884,7 +885,7 @@ function renderMotionSummary() {
     red.length ? [el('h3.ms-red', {}, `Issues for the court (${red.length})`), el('ul.issues', {}, red.map(issueItem))] : null,
     yellow.length ? [el('h3.ms-yellow', {}, `Needs verification (${yellow.length})`), el('ul.issues', {}, yellow.map(issueItem))] : null,
     citationSection(),
-  );
+  ].flat().filter((x) => x != null && x !== false));
 }
 
 function citationSection() {
