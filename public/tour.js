@@ -1,4 +1,4 @@
-// Guided Hint Tour for Motion Review.
+// Guided Hint Tour for CiteNexis.
 // Provides an interactive, step-by-step walkthrough for both the Upload view and Analysis view.
 
 const STORAGE_KEY = 'motion_review_tour_seen';
@@ -7,8 +7,8 @@ const STORAGE_KEY = 'motion_review_tour_seen';
 const STEPS_UPLOAD = [
   {
     target: '.brand',
-    title: 'Welcome to Motion Review',
-    text: 'Motion Review is an AI-powered assistant for judges and clerks. It extracts and fact-checks every factual and legal claim in a motion against your court\'s specific reference guidelines.',
+    title: 'Welcome to CiteNexis',
+    text: 'CiteNexis is an AI-powered assistant for judges and clerks. It extracts and fact-checks every factual and legal claim in a motion against your court\'s specific reference guidelines.',
     placement: 'bottom',
   },
   {
@@ -347,7 +347,7 @@ export function initTour() {
         <div class="twb-content">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 16v-4M12 8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <div>
-            <strong>New to Motion Review?</strong> Take a 1-minute hint tour to see how fact-checking against guidelines works.
+            <strong>New to CiteNexis?</strong> Take a 1-minute hint tour to see how fact-checking against guidelines works.
           </div>
         </div>
         <div class="twb-actions">

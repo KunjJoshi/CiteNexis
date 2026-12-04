@@ -1527,6 +1527,18 @@ loadAnalyses();
 const linked = location.hash.match(/^#review\/([0-9a-f-]{36})$/);
 navigate(linked ? linked[1] : null, { push: false });
 initTour();
+
+// ---- first-visit notice ----------------------------------------------------------------
+// What the tool is and isn't, and where the motion goes. Shown once per browser.
+const NOTICE_KEY = 'motion_review_notice_seen';
+const notice = $('#notice');
+// Esc would skip it unread; it closes only with the button.
+notice.addEventListener('cancel', (e) => e.preventDefault());
+$('#notice-ok').addEventListener('click', () => {
+  store(localStorage, NOTICE_KEY, '1');
+  notice.close();
+});
+if (!stored(localStorage, NOTICE_KEY)) notice.showModal();
 initFontScaler();
 
 // ---- PDF report ----------------------------------------------------------------------------

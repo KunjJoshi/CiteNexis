@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-review-test-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'citenexis-test-'));
 Object.assign(process.env, {
   DATA_DIR: dataDir,
   OPENAI_API_KEY: 'sk-test-not-a-real-key',
