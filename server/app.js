@@ -24,7 +24,8 @@ export function createApp() {
     res.json({
       embeddings: embeddingSpace,
       thresholds: { redBelow: config.redBelow, yellowBelow: config.yellowBelow },
-      features: { suggestions: config.suggestions },
+      features: { suggestions: config.suggestions, citationCheck: Boolean(config.courtlistenerToken) },
+      homeJurisdiction: config.homeJurisdiction.name,
     });
   });
 

@@ -1,0 +1,37 @@
+IN THE ALLEN SUPERIOR COURT, FAMILY RELATIONS DIVISION
+STATE OF INDIANA
+
+IN RE THE MARRIAGE OF:
+SAM ORTIZ, Petitioner,
+and
+JESSE ORTIZ, Respondent.
+
+Cause No. (sample, fictional parties)
+
+RESPONDENT'S OBJECTION TO RELOCATION
+
+Respondent Jesse Ortiz objects to Petitioner's planned move with the parties' child.
+
+I. ARGUMENT
+
+A. Petitioner did not give the required notice.
+
+A parent who intends to move must file a notice of intent to move with the clerk of the court. Ind. Code § 31-17-2.2-1.
+
+B. Respondent's parenting time must continue.
+
+A parent who does not have custody is entitled to reasonable parenting time. IC 31-17-4-1.
+
+C. Respondent's rights are protected by federal law.
+
+Respondent may also seek relief under 42 U.S.C. § 1983.
+
+II. CONCLUSION
+
+Respondent asks the Court to deny the relocation.
+
+Respectfully submitted,
+/s/ Jesse Ortiz, Respondent, self-represented
+
+---
+Note for testers: add indiana-relocation-statute.txt as a guideline first. Then Ind. Code § 31-17-2.2-1 is found in the guideline library and not flagged. IC 31-17-4-1 and 42 U.S.C. § 1983 are not in the library and are flagged yellow ("Not in guidelines"). Without that guideline, all three are yellow.

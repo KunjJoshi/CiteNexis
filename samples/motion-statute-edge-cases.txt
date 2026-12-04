@@ -1,0 +1,56 @@
+IN THE ALLEN SUPERIOR COURT, FAMILY RELATIONS DIVISION
+STATE OF INDIANA
+
+IN RE THE MARRIAGE OF:
+LEE NAKAMURA, Petitioner,
+and
+ROBIN NAKAMURA, Respondent.
+
+Cause No. (sample, fictional parties)
+
+RESPONDENT'S BRIEF ON RELOCATION NOTICE
+
+I. ARGUMENT
+
+A. Notice is required. Ind. Code §31-17-2.2-1.
+
+B. The annotated code says the same. Ind. Code Ann. § 31-17-2.2-1 (West 2023).
+
+C. Practitioners cite it as I.C. § 31-17-2.2-1.
+
+D. The notice must be filed with the clerk. IC 31-17-2.2-1(a)(2).
+
+E. The whole chapter applies. Ind. Code §§ 31-17-2.2-1 to -3.
+
+F. The notice section, 31-17-2.2-1, controls.
+
+G. A different section governs objections. Ind. Code § 31-17-2.2-10.
+
+H. Federal law gives a remedy. 42 U.S.C. §1983.
+
+I. Out-of-state custody orders are given full faith and credit. 28 U.S.C. § 1738A.
+
+J. Illinois law differs. 750 ILCS 5/609.2.
+
+K. Texas law differs too. Tex. Fam. Code Ann. § 153.002.
+
+L. The lease controls rent. Section 5 of the lease. Petitioner's rent rose 5 § 3 last year.
+
+II. CONCLUSION
+
+Respondent asks the Court to deny the relocation.
+
+Respectfully submitted,
+/s/ Robin Nakamura, Respondent, self-represented
+
+---
+Note for testers: edge cases for the statute check. Add indiana-relocation-statute.txt as a guideline first. Each line says what SHOULD happen; some are known gaps.
+A-D: Ind. Code § 31-17-2.2-1 written four ways (no space after §, annotated code with publisher, "I.C.", subsections). All found in the guidelines, no flag.
+E: a range of sections. Found (its first section is in the guidelines), no flag.
+F: a bare section number with no code name. Ideally recognized and found.
+G: a near-miss section number (2.2-10, not 2.2-1). Not in the guidelines, yellow. Must not match 31-17-2.2-1.
+H: no space after §. Not in the guidelines, yellow.
+I: a section number with a letter (1738A). Not in the guidelines, yellow.
+J: Illinois style with no § ("750 ILCS 5/609.2"). Recognized; not in the guidelines, yellow.
+K: Texas code. Not in the guidelines, yellow.
+L: "Section 5 of the lease" and a stray "5 § 3" are not statutes and should not be flagged.

@@ -1,0 +1,97 @@
+IN THE ALLEN SUPERIOR COURT, FAMILY RELATIONS DIVISION
+STATE OF INDIANA
+
+IN RE THE MARRIAGE OF:
+DREW PATEL, Petitioner,
+and
+QUINN PATEL, Respondent.
+
+Cause No. (sample, fictional parties)
+
+PETITIONER'S MEMORANDUM ON PARENTING TIME
+
+Petitioner's office is at Suite 200 Bldg. 4, 110 W. Berry St., Fort Wayne (phone 260-555-0134). Petitioner was served on 3 Jan. 2024, see Exhibit 7 Para. 3, and pays $1,250.00 a month under Section 5 of the lease. Rule 4.3(c) of the local rules applies. The parties met in Room 12 Rm. 3 (Allen Cty. 2024).
+
+I. ARGUMENT
+
+A. Trial courts have broad discretion.
+
+Appellate courts defer to the trial court in family matters. Kirk v. Kirk, 770 N.E.2d
+304 (Ind. 2002).
+
+B. Relocation is weighed against the child's best interests.
+
+The court considers the reasons for the move. Baxendale v. Raich, 878 N.E. 2d 1252 (Ind. 2008).
+
+C. Parenting time may be modified.
+
+Fields v. Fields, 749 N.E.2d 100 (Ind. Ct. App. 2001).
+
+D. Indiana appellate courts have addressed this issue.
+
+Commonwealth v. Roderiques, 940 N.E.2d 1234 (Ind. Ct. App. 2011).
+
+E. Federal courts agree.
+
+Ribadeneira v. New Balance Athletics, Inc., 65 F.4th 1 (1st Cir. 2023).
+
+F. The Indiana Supreme Court has said the same.
+
+Ribadeneira v. New Balance Athletics, Inc., 65 F.4th 1 (Ind. 2023).
+
+G. Other states apply a best-interests test.
+
+In re Marriage of Eckert, 119 Ill. 2d 316, 518 N.E.2d 1041 (1988).
+
+H. The trial court's findings control.
+
+Kirk, 770 N.E.2d at 306.
+
+I. Findings are reviewed for clear error.
+
+Id. at 308.
+
+J. Courts are divided.
+
+See, e.g., Kirk v. Kirk, 770 N.E.2d 304 (Ind. 2002); cf. In re Marriage of Burgess, 913 P.2d 473 (Cal. 1996).
+
+K. The relocation factors are well settled.
+
+Baxendale vs. Raich, 878 N.E.2d 1252 (Ind. 2008).
+
+L. The moving parent bears the burden.
+
+Kirk v. Baxendale, 878 N.E.2d 1252 (Ind. 2008).
+
+M. Tax rulings are reviewed de novo.
+
+Regnante v. Indiana Department of Revenue, 691 N.E.2d 1230 (Ind. T.C. 1998).
+
+N. The rule is long established.
+
+Kirk v. Kirk, 770 N.E.2d 304 (Ind. 1985).
+
+II. CONCLUSION
+
+Petitioner asks the Court to grant the requested parenting time.
+
+Respectfully submitted,
+/s/ Drew Patel, Petitioner, self-represented
+
+---
+Note for testers: edge cases for the case-citation check. Each line says what SHOULD happen; some are known gaps.
+Opening paragraph: the suite, address, phone, date, exhibit, amount, lease section, rule, and room are not case citations and must not be flagged.
+A: citation broken across two lines. Kirk, no flag.
+B: extra space in the reporter ("N.E. 2d"). Baxendale, no flag.
+C: Indiana Court of Appeals case, no flag.
+D: a Massachusetts appeals case labeled (Ind. Ct. App.), red (wrong court).
+E: federal appeals case, no flag.
+F: the same federal case labeled (Ind.), red (wrong court).
+G: parallel citations to an Illinois case with no court label, yellow (out of state).
+H: short cite with "at", should be recognized as Kirk and not flagged.
+I: "Id." is not a citation, no flag.
+J: signals ("See, e.g.," and "cf.") in a string cite. Kirk no flag, Burgess yellow.
+K: "vs." instead of "v.", no flag.
+L: wrong case name that shares a word with the right one (Kirk v. Baxendale for Baxendale v. Raich), red (wrong case name).
+M: cite to a page inside the opinion rather than its first page (1230, opinion starts at 1229), Indiana Tax Court, no flag.
+N: wrong year (Kirk was decided in 2002, not 1985), yellow (wrong year).

@@ -1,0 +1,96 @@
+IN THE ALLEN SUPERIOR COURT, FAMILY RELATIONS DIVISION
+STATE OF INDIANA
+
+IN RE THE MARRIAGE OF:
+TAYLOR BROOKS, Petitioner,
+and
+MORGAN BROOKS, Respondent.
+
+Cause No. (sample, fictional parties)
+
+PETITIONER'S MOTION TO MODIFY CUSTODY
+
+Petitioner Taylor Brooks, who lives at 48 Maple Avenue, Fort Wayne, and earns $3,200 a month, asks the Court to award Petitioner primary physical custody of the parties' child.
+
+I. ARGUMENT
+
+A. Trial courts have broad discretion in family matters.
+
+Appellate courts defer to the trial court's findings in custody disputes. Kirk v. Kirk, 770 N.E.2d 304 (Ind. 2002).
+
+B. A parent with midweek time is entitled to more.
+
+A parent who exercises midweek parenting time for six months is entitled to alternating weekends as a matter of right. Hartwell v. Hartwell, 212 N.E.3d 845 (Ind. 2023).
+
+C. Relocation is weighed against the child's best interests.
+
+The court considers the reasons for a move and its effect on the child. Morrison v. Morrison, 878 N.E.2d 1252 (Ind. 2008).
+
+D. A custodial parent's move may be restricted.
+
+Courts may restrict a move to protect the child's stability. In re Marriage of Burgess, 913 P.2d 473 (Cal. 1996).
+
+E. The home community is favored.
+
+The parent who stays in the child's home community is preferred. In re Marriage of Burgess, 913 P.2d 473 (Ind. 1996).
+
+F. Stability matters.
+
+A child's stability is a central concern. In re Marriage of Burgess, 913 P.2d 473 (1996).
+
+G. Parents have a fundamental right to raise their children.
+
+The Due Process Clause protects a parent's right to make decisions about the care of their children. Troxel v. Granville, 530 U.S. 57 (2000).
+
+H. Indiana grandparents have no visitation rights.
+
+Indiana law gives grandparents no right to visit a grandchild over a parent's objection. Troxel v. Granville, 530 U.S. 57 (Ind. 2000).
+
+I. A move must serve the child's best interests.
+
+The moving parent must show the move is in the child's best interests. In re Marriage of Eckert, 518 N.E.2d 1041 (Ill. 1988).
+
+J. Indiana requires the moving parent to prove the move is necessary.
+
+In re Marriage of Eckert, 518 N.E.2d 1041 (Ind. 1988).
+
+K. The court considers the reasons for a move.
+
+Baxendale v. Raich, 878 N.E.2d 1252, 1257 (Ind. 2008).
+
+L. Deference and relocation work together.
+
+Kirk v. Kirk, 770 N.E.2d 304 (Ind. 2002); Baxendale v. Raich, 878 N.E.2d 1252 (Ind. 2008).
+
+M. Findings are reviewed for clear error.
+
+See 770 N.E.2d 304 (Ind. 2002).
+
+N. Custody must be shared equally.
+
+Indiana presumes equal custody in every case. Doe v. Roe, 123 Fake Rptr. 456 (Ind. 2020).
+
+II. CONCLUSION
+
+Petitioner asks the Court to award Petitioner primary physical custody.
+
+Respectfully submitted,
+/s/ Taylor Brooks, Petitioner, self-represented
+
+---
+Note for testers: each section A–N tests one case-citation check. Expected results:
+A: Kirk, real Indiana case, no flag.
+B: Hartwell does not exist, red.
+C: real volume and page, but it is Baxendale, not Morrison, red (wrong case name).
+D: Burgess, real California case labeled (Cal.), yellow (out of state).
+E: Burgess labeled (Ind.), red (wrong court).
+F: Burgess with no court label, yellow (out of state).
+G: Troxel, U.S. Supreme Court, no flag.
+H: Troxel labeled (Ind.), red (wrong court).
+I: Eckert, Illinois case in the same reporter as Indiana, labeled (Ill.), yellow.
+J: Eckert labeled (Ind.), red (wrong court).
+K: pin cite to page 1257, no flag.
+L: two cases in one sentence, both checked, no flag.
+M: citation with no case name, checked, no flag.
+N: made-up reporter, yellow (not in any reporter CourtListener recognizes).
+The address and the income in the opening paragraph must not be mistaken for citations.
