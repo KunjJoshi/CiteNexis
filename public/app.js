@@ -772,7 +772,14 @@ function claimCard(c) {
   const a = c.assessment;
   return el(`li.claim.h-${h}` + (c.id === selectedId ? '.selected' : '') + (c.review ? `.d-${c.review.decision}` : ''), {
     id: `claim-${c.id}`,
-    onclick: () => selectClaim(c.id, { scrollDocument: true }),
+    onclick: (e) => {
+      // Selecting text to copy ends with a click; it shouldn't open or close the claim.
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return;
+      // An open claim closes only from its header, so reading or clicking in its details keeps it open.
+      if (c.id === selectedId && !e.target.closest('.claim-top')) return;
+      selectClaim(c.id, { scrollDocument: true });
+    },
   },
     el('div.claim-top', {},
       el('div.score', { title: 'Support score (0–100)' }, a ? String(a.score) : c.error ? '!' : el('span.spinner')),
