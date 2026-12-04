@@ -90,13 +90,13 @@ async function pool(items, size, worker) {
  * @param {(event: object) => void} emit
  * @param {{ provider: object, model?: string, signal?: AbortSignal, id?: string }} options  provider and model: from resolveProvider()
  */
-export async function analyzeMotion(motion, emit, { provider, model, signal, id = crypto.randomUUID() }) {
+export async function analyzeMotion(motion, emit, { provider, model, ownKey = false, signal, id = crypto.randomUUID() }) {
   const reviewer = reviewerFor(provider, model);
   const record = {
     id,
     name: motion.name,
     createdAt: new Date().toISOString(),
-    model: modelInfo(provider, model),
+    model: modelInfo(provider, model, ownKey),
     text: motion.text,
     pageOffsets: motion.pageOffsets,
     guidelines: listGuidelines().map((g) => ({ id: g.id, title: g.title })),

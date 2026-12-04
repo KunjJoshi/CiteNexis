@@ -25,11 +25,11 @@ export const config = {
   // LLM_PROVIDER sets the default: "openai", "openrouter", "anthropic" (Claude), or "gemini" (free tier).
   // Unset, the first provider with a key is the default.
   llmProvider: env.LLM_PROVIDER || undefined,
+  // Let visitors run reviews on their own API key (used for that review only, never saved). On unless "false".
+  allowOwnKey: !/^(0|false|off|no)$/i.test(env.ALLOW_OWN_KEY ?? ''),
 
   // An "sk-or-" key in OPENAI_API_KEY belongs to OpenRouter, not OpenAI.
   openaiApiKey: env.OPENAI_API_KEY?.startsWith('sk-or-') ? undefined : env.OPENAI_API_KEY,
-  // So the OpenAI option can explain why it's unavailable when the only key is an OpenRouter one.
-  openaiKeyIsOpenRouter: Boolean(env.OPENAI_API_KEY?.startsWith('sk-or-')),
   openaiModel: env.OPENAI_MODEL ?? 'gpt-5-mini',
   openrouterApiKey: openrouterKey,
   // OpenRouter model ids are "vendor/model"; OPENAI_MODEL is accepted too, and gets "openai/" if it has no vendor.

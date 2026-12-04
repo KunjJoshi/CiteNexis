@@ -3,23 +3,28 @@ import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../config.js';
 import { ModelError } from './prompts.js';
 
-let client;
-
-export const anthropicProvider = {
+/**
+ * A Claude provider. `apiKey` unset uses ANTHROPIC_API_KEY (or a login profile); `ownKey` marks a
+ * visitor's own key, so errors don't point at this server's .env.
+ */
+export function makeAnthropicProvider({ apiKey, model = config.anthropicModel, ownKey = false } = {}) {
+  let client;
+  const keyHint = ownKey ? 'Check the key you entered.' : 'Check ANTHROPIC_API_KEY.';
+  return {
   name: 'anthropic',
   label: 'Claude',
   about: 'Sent to Anthropic.',
-  model: config.anthropicModel,
-  configured: Boolean(config.anthropicApiKey),
+  model,
+  configured: Boolean(apiKey ?? config.anthropicApiKey),
   // The full motion is sent with every claim and prompt-cached, so it is cheap to include.
   fullMotionInAssessments: true,
   concurrency: 4,
 
   async generate({ system, parts, schema, effort, maxTokens, signal }) {
-    client ??= new Anthropic();
+    client ??= new Anthropic(apiKey ? { apiKey } : {});
     const stream = client.beta.messages.stream(
       {
-        model: config.anthropicModel,
+        model,
         max_tokens: maxTokens,
         thinking: { type: 'adaptive' },
         output_config: { effort, format: { type: 'json_schema', schema } },
@@ -51,8 +56,14 @@ export const anthropicProvider = {
       .join('');
   },
 
+  /** Does the key work, and can it use the model? Looking the model up costs nothing. */
+  async checkKey(signal) {
+    client ??= new Anthropic(apiKey ? { apiKey } : {});
+    await client.models.retrieve(model, { signal });
+  },
+
   describeError(err) {
-    if (err instanceof Anthropic.AuthenticationError) return 'The Anthropic API key was rejected. Check ANTHROPIC_API_KEY.';
+    if (err instanceof Anthropic.AuthenticationError) return `The Anthropic API key was rejected. ${keyHint}`;
     if (err instanceof Anthropic.RateLimitError) return 'Rate limited by the Anthropic API. Wait a minute and retry.';
     if (err instanceof Anthropic.BadRequestError) return `The request was rejected: ${err.message}`;
     if (err instanceof Anthropic.APIConnectionError) return 'Could not reach the Anthropic API.';
@@ -63,3 +74,6 @@ export const anthropicProvider = {
     return null;
   },
 };
+}
+
+export const anthropicProvider = makeAnthropicProvider();

@@ -15,13 +15,16 @@ class GeminiError extends Error {
 
 // ---- pacing: keep under the requests-per-minute limit ---------------------------
 
-let nextSlot = 0;
-async function waitForSlot(signal) {
-  const interval = 60_000 / config.geminiRpm;
-  const now = Date.now();
-  const at = Math.max(now, nextSlot);
-  nextSlot = at + interval;
-  if (at > now) await sleep(at - now, signal);
+// One pacer per key, since the limit is per key.
+function makePacer() {
+  let nextSlot = 0;
+  return async function waitForSlot(signal) {
+    const interval = 60_000 / config.geminiRpm;
+    const now = Date.now();
+    const at = Math.max(now, nextSlot);
+    nextSlot = at + interval;
+    if (at > now) await sleep(at - now, signal);
+  };
 }
 
 function sleep(ms, signal) {
@@ -40,16 +43,14 @@ function retryDelayMs(body) {
   return Number.isFinite(secs) ? secs * 1000 : null;
 }
 
-// Some models reject a JSON schema in the request; remember and fall back to prompt-only JSON.
-let schemaSupported = true;
-
-async function call({ system, text, schema, maxTokens, signal }) {
+// Some models reject a JSON schema in the request; `state.schemaSupported` remembers that, per provider.
+async function call({ apiKey, model, state, system, text, schema, maxTokens, signal }) {
   const generationConfig = { responseMimeType: 'application/json', maxOutputTokens: maxTokens, temperature: 0.2 };
-  if (schemaSupported) generationConfig.responseJsonSchema = schema;
+  if (state.schemaSupported) generationConfig.responseJsonSchema = schema;
 
-  const res = await fetch(`${BASE}/models/${encodeURIComponent(config.geminiModel)}:generateContent`, {
+  const res = await fetch(`${BASE}/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text }] }],
@@ -60,9 +61,9 @@ async function call({ system, text, schema, maxTokens, signal }) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = body?.error?.message ?? `HTTP ${res.status}`;
-    if (res.status === 400 && schemaSupported && /schema/i.test(message)) {
-      schemaSupported = false;
-      return call({ system, text, schema, maxTokens, signal });
+    if (res.status === 400 && state.schemaSupported && /schema/i.test(message)) {
+      state.schemaSupported = false;
+      return call({ apiKey, model, state, system, text, schema, maxTokens, signal });
     }
     throw new GeminiError(res.status, message, retryDelayMs(body));
   }
@@ -83,12 +84,17 @@ async function call({ system, text, schema, maxTokens, signal }) {
     .join('');
 }
 
-export const geminiProvider = {
+/** A Gemini provider. `ownKey` marks a visitor's own key, so errors don't point at this server's .env. */
+export function makeGeminiProvider({ apiKey = config.geminiApiKey, model = config.geminiModel, ownKey = false } = {}) {
+  const waitForSlot = makePacer();
+  const state = { schemaSupported: true };
+  const keyVar = ownKey ? 'the key you entered' : 'GEMINI_API_KEY';
+  return {
   name: 'gemini',
   label: 'Gemini',
   about: 'Sent to Google, which may use free-tier data to improve its products. Not for confidential filings.',
-  model: config.geminiModel,
-  configured: Boolean(config.geminiApiKey),
+  model,
+  configured: Boolean(apiKey),
   fullMotionInAssessments: true,
   concurrency: 2,
 
@@ -97,7 +103,7 @@ export const geminiProvider = {
     for (let attempt = 0; ; attempt++) {
       await waitForSlot(signal);
       try {
-        return await call({ system, text, schema, maxTokens: Math.min(maxTokens, 65536), signal });
+        return await call({ apiKey, model, state, system, text, schema, maxTokens: Math.min(maxTokens, 65536), signal });
       } catch (err) {
         const retryable = err instanceof GeminiError && (err.status === 429 || err.status >= 500);
         if (!retryable || attempt >= 4) throw err;
@@ -106,12 +112,24 @@ export const geminiProvider = {
     }
   },
 
+  /** Does the key work, and can it use the model? Looking the model up costs nothing. */
+  async checkKey(signal) {
+    const res = await fetch(`${BASE}/models/${encodeURIComponent(model)}`, { headers: { 'x-goog-api-key': apiKey }, signal });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new GeminiError(res.status, body?.error?.message ?? `HTTP ${res.status}`);
+    }
+  },
+
   describeError(err) {
     if (!(err instanceof GeminiError)) return null;
-    if (err.status === 400 && /api key/i.test(err.message)) return 'The Gemini API key was rejected. Check GEMINI_API_KEY.';
-    if (err.status === 403) return 'The Gemini API key is not allowed to use this model. Check GEMINI_API_KEY and GEMINI_MODEL.';
-    if (err.status === 404) return `Gemini model "${config.geminiModel}" was not found. Set GEMINI_MODEL to a current model.`;
+    if (err.status === 400 && /api key/i.test(err.message)) return `The Gemini API key was rejected. Check ${keyVar}.`;
+    if (err.status === 403) return `The Gemini API key is not allowed to use ${model}. Check ${keyVar}.`;
+    if (err.status === 404) return `Gemini model "${model}" was not found.${ownKey ? ' Enter a current model name.' : ' Set GEMINI_MODEL to a current model.'}`;
     if (err.status === 429) return 'Gemini free-tier limit reached. Wait a minute (or until tomorrow for the daily limit) and retry.';
     return `Gemini API error (${err.status}): ${err.message}`;
   },
 };
+}
+
+export const geminiProvider = makeGeminiProvider();

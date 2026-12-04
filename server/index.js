@@ -10,9 +10,7 @@ createApp().listen(config.port, async () => {
   console.log(
     `Case-citation check: ${config.courtlistenerToken ? `CourtListener (home jurisdiction: ${config.homeJurisdiction.name})` : 'off (add COURTLISTENER_API_TOKEN to .env)'}`,
   );
-  console.log('Models:');
-  for (const m of await listModels()) {
-    const status = m.available ? '' : ` (unavailable: ${m.reason})`;
-    console.log(`  ${m.default ? '*' : ' '} ${m.label}${m.model ? `: ${m.model}` : ''}${status}`);
-  }
+  const { site, ownKey } = await listModels();
+  console.log(`Site model: ${site.available ? `${site.label}: ${site.model}` : 'none (add an API key to .env)'}`);
+  console.log(`Visitors' own API keys: ${ownKey.allowed ? 'allowed' : 'off'}`);
 });

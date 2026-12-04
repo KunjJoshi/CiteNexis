@@ -285,7 +285,8 @@ h1, h2, h3 { margin: 0; }
 /* ---- upload view ---- */
 main { overflow: hidden; }
 .view { height: 100%; }
-#upload-view { overflow-y: auto; display: flex; justify-content: center; padding: 56px 24px; }
+/* align-items: flex-start lets the card grow past the view, so the bottom padding stays when it scrolls. */
+#upload-view { overflow-y: auto; display: flex; justify-content: center; align-items: flex-start; padding: 56px 24px; }
 .upload-card { max-width: 640px; width: 100%; display: flex; flex-direction: column; gap: 18px; }
 .upload-card h1 { font: 600 28px/1.2 var(--serif); }
 .lede { color: var(--ink-2); margin: 0; font-size: 15px; }
@@ -322,6 +323,56 @@ main { overflow: hidden; }
   flex-shrink: 0; width: 15px; height: 15px; margin-top: 1px;
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
+.own-key {
+  grid-column: 1 / -1; display: grid; grid-template-columns: 2fr 1fr; gap: 8px 12px;
+  padding: 12px 14px; border: 1px solid var(--line); border-top: 2px solid var(--accent);
+  border-radius: var(--radius); background: var(--surface-2);
+}
+/* A small pointer from the selected own-key card down to its form. */
+.model-option.own.selected::after {
+  content: ''; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+  border: 7px solid transparent; border-bottom: 0; border-top-color: var(--accent);
+}
+.own-key-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); min-width: 0; }
+.own-key-field .optional { font-weight: 400; color: var(--ink-3); }
+.own-key-field input {
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink);
+  font: 13px/1.4 var(--mono, ui-monospace, monospace);
+}
+.own-key-wrap { position: relative; display: flex; }
+.own-key-wrap input { flex: 1; min-width: 0; padding-right: 64px; }
+.own-key-wrap .own-key-btn:first-of-type { right: 32px; }
+.own-key-btn {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--ink-3); cursor: pointer;
+}
+.own-key-btn[hidden] { display: none; }
+.own-key-btn:hover { color: var(--ink); background: var(--surface-2); }
+.own-key-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.own-key-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.own-key-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.own-key-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+.own-key-row .own-key-status { flex: 1; }
+.own-key-check {
+  flex-shrink: 0; padding: 5px 12px; border: 1px solid var(--accent); border-radius: 6px;
+  background: var(--surface); color: var(--accent); font: 600 12.5px/1.3 var(--sans); cursor: pointer;
+}
+.own-key-check:hover:not(:disabled) { background: var(--accent); color: var(--surface); }
+.own-key-check:disabled { border-color: var(--line); color: var(--ink-3); cursor: default; }
+.own-key-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.own-key-status.checking::before {
+  content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px;
+  border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+.own-key-status, .own-key-note { grid-column: 1 / -1; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.own-key-status.bad { color: var(--red); }
+.own-key-status.ok { color: var(--green, #2e7d4f); font-weight: 600; }
+.own-key-links { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--ink-3); }
+.own-key-links a { color: var(--accent); }
+.model-pill .pill-key { width: 13px; height: 13px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.own-key-note { color: var(--ink-3); }
+@media (max-width: 560px) { .own-key { grid-template-columns: 1fr; } }
 .paste summary { cursor: pointer; color: var(--ink-2); }
 .paste textarea {
   width: 100%; margin: 10px 0; padding: 12px; border-radius: 8px; border: 1px solid var(--line);

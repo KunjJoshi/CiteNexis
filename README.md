@@ -36,17 +36,19 @@ To start over, stop the server and delete the `data/` folder.
 
 ## Choosing the AI
 
-You pick the model for each review, above the drop zone. Every option is a cloud API, so you need at least one API key in `.env`.
+Above the drop zone, each review runs on one of two options:
 
-| Option | Cost | Privacy | Setup |
+- **Included model**: the one set up in `.env` (or the host's secrets). Visitors use it for free, and can't switch it to another model.
+- **Bring your own key**: a visitor pastes their own key, and the provider is recognized from it. The key is sent with that review and used only for it; the server never saves it, and the browser forgets it when the tab closes. Set `ALLOW_OWN_KEY=false` to hide this option.
+
+| Provider | Cost | Privacy | Key |
 |---|---|---|---|
-| **OpenAI** | Paid | Sent to OpenAI | `OPENAI_API_KEY` in `.env` |
-| OpenRouter | Paid | Sent to OpenRouter and the model's vendor | `OPENROUTER_API_KEY` |
-| Claude | Paid | Sent to Anthropic | `ANTHROPIC_API_KEY` |
-| Gemini | Free tier | Sent to Google, which may use it. Not for confidential filings | `GEMINI_API_KEY` |
+| **OpenAI** | Paid | Sent to OpenAI | `OPENAI_API_KEY` (`sk-…`) |
+| OpenRouter | Paid | Sent to OpenRouter and the model's vendor | `OPENROUTER_API_KEY` (`sk-or-…`) |
+| Claude | Paid | Sent to Anthropic | `ANTHROPIC_API_KEY` (`sk-ant-…`) |
+| Gemini | Free tier | Sent to Google, which may use it. Not for confidential filings | `GEMINI_API_KEY` (`AIza…`) |
 
-- OpenAI is always shown; without a key it says how to add one. The others appear once their key is set.
-- Restart the server after editing `.env`.
+With several keys in `.env`, `LLM_PROVIDER` picks the included model. Restart the server after editing `.env`.
 
 > [!WARNING]
 > Gemini's free tier may use what you send for training. Don't use it for confidential filings; choose one of the paid providers instead.

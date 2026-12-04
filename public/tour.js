@@ -20,7 +20,7 @@ const STEPS_UPLOAD = [
   {
     target: '#model-picker',
     title: '2. Choose the AI model',
-    text: 'Pick which AI checks the claims. Each option is a company\'s model, and the motion is sent to that company to be checked. Options without an API key set up show how to add one.',
+    text: 'Pick which AI checks the claims: the included model, or your own OpenAI, OpenRouter, Claude or Gemini key. Either way, the motion is sent to that company to be checked. Your own key is used only for that review and never saved.',
     placement: 'bottom',
   },
   {

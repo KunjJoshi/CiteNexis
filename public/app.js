@@ -76,8 +76,9 @@ let selectedId = null;
 let docTab = 'motion'; // 'motion' | 'summary'
 let editingId = null; // claim whose suggestion the judge is editing
 const drafts = new Map(); // claimId -> unsaved edited suggestion
-let models = []; // from /api/models: { id, label, model, about, default, available, reason }
-let chosenModel = null; // id of the model the next review uses
+let models = null; // from /api/models: { site: { available, label, model, about, reason }, ownKey: { allowed, providers } }
+let useOwnKey = false; // whether the next review runs on the visitor's own API key instead of the site's model
+let keyCheck = null; // the last "Check key": { key, model, state: 'checking' | 'ok' | 'bad', message }
 let thresholds = { redBelow: 40, yellowBelow: 75 };
 // Keep elapsed-time counters ticking without re-rendering.
 setInterval(() => {
@@ -299,39 +300,86 @@ function showUpload() {
 
 // ---- model picker ----------------------------------------------------------------------
 
-const MODEL_KEY = 'motion_review_model';
+const OWN_KEY_CHOICE = 'motion_review_own_key'; // localStorage: "1" when this browser picked its own key
+const OWN_KEY = 'motion_review_api_key'; // sessionStorage: the key itself, forgotten when the tab closes
+const OWN_MODEL = 'motion_review_own_model'; // localStorage: the model to run on the own key, if not the default
 
-function savedModel() {
+const store = (storage, key, value) => {
   try {
-    return localStorage.getItem(MODEL_KEY);
+    if (value) storage.setItem(key, value);
+    else storage.removeItem(key);
   } catch {
-    return null;
+    // Not remembered in this browser; it still applies until reload.
   }
-}
+};
+const stored = (storage, key) => {
+  try {
+    return storage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+};
 
-/** Load the models this server offers, and whether each is usable right now. */
+/** Does the key have its provider's full format? A key cut short when copying fails this. */
+const keyComplete = (p, key) => Boolean(p) && new RegExp(p.shape).test(key);
+
+/** The provider an own key belongs to, known from its prefix ("sk-or-" is OpenRouter), or null. */
+const ownKeyProvider = (key) => (key ? models?.ownKey.providers.find((p) => key.startsWith(p.prefix)) ?? null : null);
+const ownKeyValue = () => $('#own-key-input')?.value.trim() ?? stored(sessionStorage, OWN_KEY);
+const ownModelValue = () => $('#own-model-input')?.value.trim() ?? stored(localStorage, OWN_MODEL);
+
+/** Load what this site offers: its own model, and whether visitors may use their own key. */
 async function loadModels() {
   try {
     models = await api('/api/models');
   } catch {
-    return; // Keep the last list. The server rejects an unusable choice with a clear message anyway.
+    return; // Keep the last answer. The server rejects an unusable choice with a clear message anyway.
   }
-  const usable = (id) => models.some((m) => m.id === id && m.available);
-  const fallback = models.find((m) => m.default)?.id;
-  // Keep the current pick while it works, then this browser's last pick, the server default, anything usable.
-  chosenModel =
-    [chosenModel, savedModel(), fallback].find((id) => id && usable(id)) ?? models.find((m) => m.available)?.id ?? fallback ?? null;
+  const canOwn = models.ownKey.allowed;
+  // This browser's last pick while it still works; with no site model, the own key is the only way.
+  useOwnKey = canOwn && (stored(localStorage, OWN_KEY_CHOICE) === '1' || !models.site.available);
   renderModels();
 }
 
-function pickModel(id) {
-  chosenModel = id;
-  try {
-    localStorage.setItem(MODEL_KEY, id);
-  } catch {
-    // Not remembered in this browser; the pick still applies until reload.
-  }
+function pickOwnKey(own) {
+  useOwnKey = own;
+  store(localStorage, OWN_KEY_CHOICE, own ? '1' : '');
   renderModels();
+  if (own) $('#own-key-input')?.focus();
+}
+
+/** A line icon from SVG path data (built with DOM calls, since el() makes HTML elements). */
+function lineIcon(paths, cls) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  if (cls) svg.classList.add(cls);
+  for (const d of paths) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+const keyIcon = () =>
+  lineIcon(['M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8Zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4'], 'pill-key');
+const clearIcon = () => lineIcon(['M18 6 6 18', 'M6 6l12 12']);
+
+/** An eye icon for the show/hide key button; `crossed` once the key is showing (click to hide). */
+function eyeIcon(crossed) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const paths = ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'];
+  if (crossed) paths.push('M3 3l18 18');
+  for (const d of paths) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
 }
 
 /** A small warning-triangle icon (SVG, built with DOM calls since el() makes HTML elements). */
@@ -352,50 +400,226 @@ function alertIcon() {
 /** The top-bar pill: which model the next review will use. */
 function renderModelPill() {
   const pill = $('#model-pill');
-  const m = models.find((x) => x.id === chosenModel && x.available);
-  pill.hidden = !models.length;
-  pill.querySelector('.meta-dot').classList.toggle('off', !m);
-  $('#model-pill-text').textContent = m ? `${m.label} · ${m.model}` : 'No model available';
+  pill.hidden = !models;
+  if (!models) return;
+  let text;
+  let ok = true;
+  if (useOwnKey) {
+    const p = ownKeyProvider(ownKeyValue());
+    ok = keyComplete(p, ownKeyValue());
+    text = p ? `${p.label} · ${ownModelValue() || p.model}` : 'Enter your API key';
+  } else {
+    ok = models.site.available;
+    text = ok ? `${models.site.label} · ${models.site.model}` : 'No model available';
+  }
+  pill.querySelector('.meta-dot').classList.toggle('off', !ok);
+  $('#model-pill-text').textContent = text;
+  // A key icon marks a review that will run on the visitor's own key.
+  pill.querySelector('.pill-key')?.remove();
+  if (useOwnKey) pill.querySelector('.meta-dot').after(keyIcon());
+  pill.title = useOwnKey ? 'Runs on your own API key. Click to change.' : 'Model for the next review. Click to change.';
+}
+
+/** Under the key box: which provider the key belongs to, or what's wrong with it. */
+function renderOwnKeyStatus() {
+  const line = $('#own-key-status');
+  if (!line) return;
+  const key = ownKeyValue();
+  const p = ownKeyProvider(key);
+  const complete = keyComplete(p, key);
+  const runs = p ? ownModelValue() || p.model : '';
+  // A check counts only for the key and model it was run on.
+  const check = keyCheck && keyCheck.key === key && keyCheck.model === ownModelValue() ? keyCheck : null;
+  const state = !key ? 'empty' : !complete ? 'bad' : check?.state ?? 'unchecked';
+  line.classList.toggle('bad', state === 'bad');
+  line.classList.toggle('ok', state === 'ok');
+  line.classList.toggle('checking', state === 'checking');
+  line.textContent = {
+    empty: 'Paste an OpenAI, OpenRouter, Claude or Gemini key.',
+    bad: !complete
+      ? p
+        ? `This ${p.label} key looks incomplete or has extra characters. Copy it again from ${p.label}.`
+        : "That doesn't look like an OpenAI (sk-…), OpenRouter (sk-or-…), Claude (sk-ant-…) or Gemini (AIza…) key."
+      : check?.message,
+    checking: `Checking with ${p?.label}…`,
+    ok: `✓ Key works with ${p?.label}. Runs ${runs}.`,
+    unchecked: `Looks like ${/^[AEIOU]/.test(p?.label ?? '') ? 'an' : 'a'} ${p?.label} key. Runs ${runs}.`,
+  }[state];
+  const checkBtn = $('#own-key-check');
+  if (checkBtn) {
+    checkBtn.disabled = !complete || state === 'checking';
+    checkBtn.textContent = state === 'checking' ? 'Checking…' : state === 'ok' ? 'Checked' : 'Check key';
+  }
+  const model = $('#own-model-input');
+  if (model) model.placeholder = p ? p.model : 'Default for the key';
+  // The own-key card names what the key runs, like the site card names its model.
+  const tag = $('#own-card-model');
+  if (tag) tag.textContent = p ? `${p.label} · ${ownModelValue() || p.model}` : '';
+  const clear = $('#own-key-clear');
+  if (clear) clear.hidden = !key;
+  renderModelPill();
 }
 
 function renderModels() {
   renderModelPill();
-  $('#model-picker').hidden = !models.length;
-  $('#model-options').replaceChildren(
-    ...models.map((m) =>
-      el(`label.model-option${m.available ? '' : '.unavailable'}${m.available && m.id === chosenModel ? '.selected' : ''}`, {},
-        el('input', {
-          type: 'radio',
-          name: 'model',
-          value: m.id,
-          checked: m.id === chosenModel,
-          disabled: !m.available,
-          onchange: () => pickModel(m.id),
-        }),
-        el('span.mo-head', {},
-          el('span.mo-name', {}, m.label),
-          // An unavailable option can't run anything, so naming its model would only confuse.
-          m.available && m.model ? el('span.mo-model', {}, m.model) : null,
+  $('#model-picker').hidden = !models;
+  if (!models) return;
+  const { site, ownKey } = models;
+  const card = (own, selected, available, children) =>
+    el(`label.model-option${own ? '.own' : ''}${available ? '' : '.unavailable'}${selected ? '.selected' : ''}`, {},
+      el('input', { type: 'radio', name: 'model', checked: selected, disabled: !available, onchange: () => pickOwnKey(own) }),
+      children,
+    );
+  const siteCard = card(false, !useOwnKey && site.available, site.available, [
+    el('span.mo-head', {}, el('span.mo-name', {}, 'Included model'), site.available ? el('span.mo-model', {}, site.model) : null),
+    site.available
+      ? el('span.mo-about', {}, `${site.label}, included at no cost. ${site.about}`)
+      : el('span.mo-reason', { role: 'alert' }, alertIcon(), el('span', {}, site.reason)),
+  ]);
+  const ownCard = ownKey.allowed
+    ? card(true, useOwnKey, true, [
+        el('span.mo-head', {}, el('span.mo-name', {}, 'Bring your own key'), el('span.mo-model', { id: 'own-card-model' })),
+        el('span.mo-about', {}, 'Use your own OpenAI, OpenRouter, Claude or Gemini account. You pay for what the review uses.'),
+      ])
+    : null;
+  const form = useOwnKey
+    ? el('div.own-key', {},
+        el('label.own-key-field', {},
+          el('span', {}, 'API key'),
+          el('span.own-key-wrap', {},
+            el('input', {
+              id: 'own-key-input',
+              type: 'password',
+              autocomplete: 'off',
+              spellcheck: false,
+              placeholder: 'sk-… or AIza…',
+              value: stored(sessionStorage, OWN_KEY),
+              oninput: (e) => {
+                store(sessionStorage, OWN_KEY, e.target.value.trim());
+                renderOwnKeyStatus();
+              },
+              // A pasted key is checked right away; a typed one with Enter or the Check key button.
+              onpaste: () => setTimeout(() => keyComplete(ownKeyProvider(ownKeyValue()), ownKeyValue()) && checkKey()),
+              onkeydown: (e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  checkKey();
+                }
+              },
+            }),
+            el('button.own-key-btn', {
+              id: 'own-key-clear',
+              type: 'button',
+              'aria-label': 'Clear key',
+              title: 'Clear key',
+              hidden: true,
+              onclick: (e) => {
+                e.preventDefault();
+                const input = $('#own-key-input');
+                input.value = '';
+                store(sessionStorage, OWN_KEY, '');
+                renderOwnKeyStatus();
+                input.focus();
+              },
+            }, clearIcon()),
+            el('button.own-key-btn', {
+              type: 'button',
+              'aria-label': 'Show key',
+              'aria-pressed': 'false',
+              title: 'Show key',
+              onclick: (e) => {
+                e.preventDefault();
+                const input = $('#own-key-input');
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                const btn = e.currentTarget;
+                btn.setAttribute('aria-pressed', String(show));
+                btn.setAttribute('aria-label', show ? 'Hide key' : 'Show key');
+                btn.title = show ? 'Hide key' : 'Show key';
+                btn.replaceChildren(eyeIcon(show));
+              },
+            }, eyeIcon(false)),
+          ),
         ),
-        el('span.mo-about', {}, m.about),
-        m.available
-          ? null
-          : el('span.mo-reason', { role: 'alert' },
-              alertIcon(),
-              el('span', {}, m.reason),
-            ),
-      ),
-    ),
-  );
+        el('label.own-key-field', {},
+          el('span', {}, 'Model ', el('span.optional', {}, '(optional)')),
+          el('input', {
+            id: 'own-model-input',
+            type: 'text',
+            autocomplete: 'off',
+            spellcheck: false,
+            value: stored(localStorage, OWN_MODEL),
+            oninput: (e) => {
+              store(localStorage, OWN_MODEL, e.target.value.trim());
+              renderOwnKeyStatus();
+            },
+          }),
+        ),
+        el('div.own-key-row', {},
+          el('p.own-key-status', { id: 'own-key-status', 'aria-live': 'polite' }),
+          el('button.own-key-check', { id: 'own-key-check', type: 'button', onclick: checkKey }, 'Check key'),
+        ),
+        el('p.own-key-links', {}, 'Get a key: ',
+          [
+            ['OpenAI', 'https://platform.openai.com/api-keys'],
+            ['OpenRouter', 'https://openrouter.ai/settings/keys'],
+            ['Anthropic', 'https://console.anthropic.com/settings/keys'],
+            ['Google AI Studio', 'https://aistudio.google.com/apikey'],
+          ].flatMap(([name, href], i) => [i ? ' · ' : null, el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, name)]),
+        ),
+        el('p.own-key-note', {}, 'Used only for this review. Never saved on the server; this tab forgets it when closed.'),
+      )
+    : null;
+  $('#model-options').replaceChildren(...[siteCard, ownCard, form].filter(Boolean));
+  renderOwnKeyStatus();
+}
+
+/** Ask the provider whether the entered key works (no model is run, so it costs nothing). */
+async function checkKey() {
+  const key = ownKeyValue();
+  const model = ownModelValue();
+  if (!keyComplete(ownKeyProvider(key), key)) return renderOwnKeyStatus();
+  keyCheck = { key, model, state: 'checking' };
+  renderOwnKeyStatus();
+  let result;
+  try {
+    result = await api('/api/check-key', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ apiKey: key, model }),
+    });
+  } catch (err) {
+    result = { ok: false, error: `Could not check the key: ${err.message}` };
+  }
+  // Ignore the answer if the key or model changed while it was being checked.
+  if (keyCheck?.key !== key || keyCheck?.model !== model) return;
+  keyCheck = { key, model, state: result.ok ? 'ok' : 'bad', message: result.error };
+  renderOwnKeyStatus();
 }
 
 // ---- running a review -----------------------------------------------------------------
 
+/** With "Bring your own key" picked, is a usable key entered? If not, point at the key box. */
+function ownKeyReady() {
+  const key = ownKeyValue();
+  if (!useOwnKey || keyComplete(ownKeyProvider(key), key)) return true;
+  $('#model-picker').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('#own-key-input')?.focus();
+  renderOwnKeyStatus();
+  return false;
+}
+
 async function runAnalysis(body, name) {
-  const model = models.find((m) => m.id === chosenModel);
-  if (model) {
-    body.append('provider', model.id);
-    body.append('model', model.model);
+  let model = null; // what the sidebar shows until the server says
+  if (useOwnKey) {
+    if (!ownKeyReady()) return;
+    const key = ownKeyValue();
+    const p = ownKeyProvider(key);
+    body.append('apiKey', key);
+    if (ownModelValue()) body.append('model', ownModelValue());
+    model = { provider: p.id, label: `${p.label} (own key)`, model: ownModelValue() || p.model };
+  } else if (models?.site.available) {
+    model = { provider: models.site.provider, label: models.site.label, model: models.site.model };
   }
   // Show it in the sidebar immediately, before the server has answered.
   const tempId = `upload-${Date.now()}`;
@@ -410,7 +634,7 @@ async function runAnalysis(body, name) {
     progress: 'Uploading and reading the file…',
     startedAt: Date.now(),
     createdAt: new Date().toISOString(),
-    model: model && { provider: model.id, label: model.label, model: model.model },
+    model,
   };
   records.set(tempId, temp);
   touch(temp);
@@ -1226,7 +1450,7 @@ function dropzone(zone, input, onFiles) {
 
 dropzone($('#guideline-drop'), $('#guideline-input'), uploadGuidelines);
 dropzone($('#motion-drop'), $('#motion-input'), ([file]) => {
-  if (!file) return;
+  if (!file || !ownKeyReady()) return;
   const form = new FormData();
   form.append('motion', file);
   runAnalysis(form, file.name);
@@ -1234,7 +1458,7 @@ dropzone($('#motion-drop'), $('#motion-input'), ([file]) => {
 
 $('#paste-run').addEventListener('click', () => {
   const text = $('#motion-text').value.trim();
-  if (!text) return;
+  if (!text || !ownKeyReady()) return;
   const form = new FormData();
   form.append('text', text);
   $('#motion-text').value = '';

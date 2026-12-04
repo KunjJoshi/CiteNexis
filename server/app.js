@@ -8,7 +8,7 @@ import { addGuideline, deleteGuideline, listGuidelines } from './vectorstore.js'
 import { listAnalyses, getAnalysis, deleteAnalysis, stats, setDecision } from './analyze.js';
 import { embeddingSpace } from './embeddings.js';
 import { startReview, subscribe, cancelReview } from './jobs.js';
-import { listModels, resolveProvider } from './llm/index.js';
+import { listModels, resolveProvider, checkOwnKey } from './llm/index.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -31,6 +31,9 @@ export function createApp() {
 
   // The models a review can use, with whether each is usable right now (a provider needs its API key).
   app.get('/api/models', wrap(async (_req, res) => res.json(await listModels())));
+
+  // Checks a visitor's own API key with its provider before a review. The key is not saved or logged.
+  app.post('/api/check-key', wrap(async (req, res) => res.json(await checkOwnKey({ apiKey: req.body?.apiKey, model: req.body?.model }))));
 
   // ---- guideline library --------------------------------------------------------
 
@@ -78,13 +81,13 @@ export function createApp() {
   });
 
   // Starts a review in the background and returns its id right away.
-  // Optional fields `provider` (an id from /api/models) and `model` (that provider's model) pick
-  // what reviews it; otherwise the defaults are used.
+  // Runs on this site's model, or on the visitor's own key if the optional `apiKey` field is set
+  // (with an optional `model`). The key is used for this review only: never saved or logged.
   app.post(
     '/api/analyses',
     upload.single('motion'),
     wrap(async (req, res) => {
-      const chosen = await resolveProvider(req.body?.provider, req.body?.model);
+      const chosen = await resolveProvider({ apiKey: req.body?.apiKey, model: req.body?.model });
       if (chosen.error) return res.status(400).json({ error: chosen.error });
       let motion;
       if (req.file) {

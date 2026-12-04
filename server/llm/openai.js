@@ -5,7 +5,7 @@ import OpenAI from 'openai';
 import { config } from '../config.js';
 import { ModelError } from './prompts.js';
 
-function makeProvider({ name, label, about, setupHint, apiKey, baseURL, model, extraBody = {}, headers, billingUrl }) {
+function makeProvider({ name, label, about, apiKey, baseURL, model, extraBody = {}, headers, billingUrl, ownKey = false }) {
   let client;
   let suggestion = null; // available models, looked up after a "model not found" error
 
@@ -24,7 +24,6 @@ function makeProvider({ name, label, about, setupHint, apiKey, baseURL, model, e
     name,
     label,
     about,
-    setupHint,
     model,
     configured: Boolean(apiKey),
     // The motion goes first in every request, so prefix caching (where supported) reuses it.
@@ -102,9 +101,22 @@ function makeProvider({ name, label, about, setupHint, apiKey, baseURL, model, e
       return content;
     },
 
+    /** Does the key work, without running a model? OpenRouter's /key needs a valid key; OpenAI's model lookup does too. */
+    async checkKey(signal) {
+      if (name === 'openrouter') {
+        const res = await fetch('https://openrouter.ai/api/v1/key', { headers: { authorization: `Bearer ${apiKey}` }, signal });
+        if (res.status === 401 || res.status === 403) throw new OpenAI.AuthenticationError(res.status, undefined, 'rejected', undefined);
+        if (!res.ok) throw new ModelError(`Could not check the key: OpenRouter answered ${res.status}.`);
+        return;
+      }
+      client ??= new OpenAI({ apiKey, baseURL, maxRetries: 1, timeout: config.llmTimeoutMs, defaultHeaders: headers });
+      await client.models.retrieve(model, { signal });
+    },
+
     describeError(err) {
       const keyVar = name === 'openrouter' ? 'OPENROUTER_API_KEY' : 'OPENAI_API_KEY';
-      if (err instanceof OpenAI.AuthenticationError) return `The ${label} API key was rejected. Check ${keyVar} in .env.`;
+      const checkKey = ownKey ? 'Check the key you entered.' : `Check ${keyVar} in .env.`;
+      if (err instanceof OpenAI.AuthenticationError) return `The ${label} API key was rejected. ${checkKey}`;
       if (err?.status === 402 || (err instanceof OpenAI.RateLimitError && err.code === 'insufficient_quota')) {
         return `Your ${label} account is out of credit. Add credit at ${billingUrl}.`;
       }
@@ -113,7 +125,8 @@ function makeProvider({ name, label, about, setupHint, apiKey, baseURL, model, e
       }
       if (err instanceof OpenAI.NotFoundError) {
         const options = suggestion?.length ? ` Models on your key include: ${suggestion.join(', ')}.` : '';
-        return `${label} model "${model}" is not available. Set OPENAI_MODEL in .env.${options}`;
+        const fix = ownKey ? ' Enter a different model.' : ' Set OPENAI_MODEL in .env.';
+        return `${label} model "${model}" is not available.${fix}${options}`;
       }
       if (err instanceof OpenAI.PermissionDeniedError) return `Your ${label} key is not allowed to use this model.`;
       if (err instanceof OpenAI.BadRequestError) return `${label} rejected the request: ${err.message}`;
@@ -133,13 +146,29 @@ export function openrouterAbout(model) {
   return `Runs ${company}'s ${name} through OpenRouter. Sent to OpenRouter and ${company}.`;
 }
 
+/** An OpenAI provider on a visitor's own key. */
+export const makeOpenAIProvider = ({ apiKey, model = config.openaiModel }) =>
+  makeProvider({ name: 'openai', label: 'OpenAI', about: 'Sent to OpenAI.', apiKey, model, billingUrl: 'platform.openai.com', ownKey: true });
+
+/** An OpenRouter provider on a visitor's own key. */
+export const makeOpenRouterProvider = ({ apiKey, model = config.openrouterModel }) =>
+  makeProvider({
+    name: 'openrouter',
+    label: 'OpenRouter',
+    about: openrouterAbout(model),
+    apiKey,
+    baseURL: 'https://openrouter.ai/api/v1',
+    model,
+    extraBody: { provider: { require_parameters: true } },
+    headers: { 'X-Title': 'Motion Review' },
+    billingUrl: 'openrouter.ai/settings/credits',
+    ownKey: true,
+  });
+
 export const openaiProvider = makeProvider({
   name: 'openai',
   label: 'OpenAI',
   about: 'Sent to OpenAI.',
-  setupHint: config.openaiKeyIsOpenRouter
-    ? "The key in OPENAI_API_KEY is an OpenRouter key (sk-or-…), so it's used under OpenRouter, which runs the same models. To use OpenAI directly, add an OpenAI key (sk-proj-…) and restart the server."
-    : 'Add OPENAI_API_KEY to .env and restart the server.',
   apiKey: config.openaiApiKey,
   model: config.openaiModel,
   billingUrl: 'platform.openai.com',
