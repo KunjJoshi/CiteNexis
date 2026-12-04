@@ -36,22 +36,20 @@ To start over, stop the server and delete the `data/` folder.
 
 ## Choosing the AI
 
-You pick the model for each review, above the drop zone.
+You pick the model for each review, above the drop zone. Every option is a cloud API, so you need at least one API key in `.env`.
 
 | Option | Cost | Privacy | Setup |
 |---|---|---|---|
 | **OpenAI** | Paid | Sent to OpenAI | `OPENAI_API_KEY` in `.env` |
-| **Ollama** (local) | Free | Stays on your computer | Install [Ollama](https://ollama.com), then `ollama pull <model>` |
 | OpenRouter | Paid | Sent to OpenRouter and the model's vendor | `OPENROUTER_API_KEY` |
 | Claude | Paid | Sent to Anthropic | `ANTHROPIC_API_KEY` |
 | Gemini | Free tier | Sent to Google, which may use it. Not for confidential filings | `GEMINI_API_KEY` |
 
-- Ollama lists every model you've pulled. Bigger models (8B+) judge claims much better, but are slower than cloud models.
 - OpenAI is always shown; without a key it says how to add one. The others appear once their key is set.
 - Restart the server after editing `.env`.
 
 > [!WARNING]
-> Gemini's free tier may use what you send for training. Don't use it for confidential filings; use Ollama to keep everything on your computer.
+> Gemini's free tier may use what you send for training. Don't use it for confidential filings; choose one of the paid providers instead.
 
 ## How it works
 
@@ -119,13 +117,13 @@ CourtListener doesn't cover statutes, so statutes (like `Ind. Code § 31-17-2.2-
 │   ├── vectorstore.js    stores and searches the guidelines
 │   ├── locate.js         finds each quoted claim in the motion
 │   ├── citations.js      checks case citations against CourtListener
+│   ├── statutes.js       checks statute citations against the guideline library
 │   └── llm/
 │       ├── index.js      picks the provider for a review
 │       ├── prompts.js    prompts and output checks
 │       ├── openai.js     OpenAI and OpenRouter
 │       ├── anthropic.js  Claude
-│       ├── gemini.js     Gemini
-│       └── ollama.js     local models
+│       └── gemini.js     Gemini
 ├── public/               the web page (no build step)
 │   ├── index.html
 │   ├── app.js
@@ -151,5 +149,3 @@ On either host, set these as secrets in its dashboard:
 - `OPENAI_API_KEY`: an OpenAI key, or an OpenRouter key (`sk-or-...`), which is detected automatically.
 - `COURTLISTENER_API_TOKEN`: turns on the case-citation check.
 
-> [!NOTE]
-> Ollama isn't available on either host.

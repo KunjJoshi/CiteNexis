@@ -51,7 +51,7 @@ let selectedId = null;
 let docTab = 'motion'; // 'motion' | 'summary'
 let editingId = null; // claim whose suggestion the judge is editing
 const drafts = new Map(); // claimId -> unsaved edited suggestion
-let models = []; // from /api/models: { id, label, model, choices?, about, local, default, available, reason }
+let models = []; // from /api/models: { id, label, model, about, default, available, reason }
 let chosenModel = null; // id of the model the next review uses
 let thresholds = { redBelow: 40, yellowBelow: 75 };
 // Keep elapsed-time counters ticking without re-rendering.
@@ -269,30 +269,6 @@ function showUpload() {
 // ---- model picker ----------------------------------------------------------------------
 
 const MODEL_KEY = 'motion_review_model';
-const VARIANTS_KEY = 'motion_review_model_variants';
-
-function loadVariants() {
-  try {
-    return JSON.parse(localStorage.getItem(VARIANTS_KEY) ?? '{}') ?? {};
-  } catch {
-    return {};
-  }
-}
-
-const variants = loadVariants(); // provider id -> the model picked among its choices (Ollama's installed models)
-
-/** The model a provider will run: the picked one if it is still installed, else the server's default. */
-const variantOf = (m) => (m.choices?.includes(variants[m.id]) ? variants[m.id] : m.model);
-
-function pickVariant(id, model) {
-  variants[id] = model;
-  try {
-    localStorage.setItem(VARIANTS_KEY, JSON.stringify(variants));
-  } catch {
-    // Not remembered in this browser.
-  }
-  pickModel(id);
-}
 
 function savedModel() {
   try {
@@ -348,7 +324,7 @@ function renderModelPill() {
   const m = models.find((x) => x.id === chosenModel && x.available);
   pill.hidden = !models.length;
   pill.querySelector('.meta-dot').classList.toggle('off', !m);
-  $('#model-pill-text').textContent = m ? `${m.label} · ${variantOf(m)}` : 'No model available';
+  $('#model-pill-text').textContent = m ? `${m.label} · ${m.model}` : 'No model available';
 }
 
 function renderModels() {
@@ -367,34 +343,19 @@ function renderModels() {
         }),
         el('span.mo-head', {},
           el('span.mo-name', {}, m.label),
-          m.choices?.length > 1
-            ? el('select.mo-select', {
-                'aria-label': `${m.label} model`,
-                onchange: (e) => pickVariant(m.id, e.target.value),
-              }, m.choices.map((c) => el('option', { value: c, selected: c === variantOf(m) }, c)))
-            : variantOf(m) ? el('span.mo-model', {}, variantOf(m)) : null,
-          m.local ? el('span.mo-tag', {}, 'Private') : null,
+          m.model ? el('span.mo-model', {}, m.model) : null,
         ),
         el('span.mo-about', {}, m.about),
         m.available
           ? null
           : el('span.mo-reason', { role: 'alert' },
               alertIcon(),
-              el('span', {},
-                m.reason,
-              // Ollama can be started meanwhile; a new API key needs a server restart, so a re-check can't help.
-                m.local ? [' ', el('button.link', { type: 'button', onclick: () => loadModels() }, 'Check again')] : null,
-              ),
+              el('span', {}, m.reason),
             ),
       ),
     ),
   );
 }
-
-// Coming back to the tab after starting Ollama (or pulling a model) should not need a reload.
-window.addEventListener('focus', () => {
-  if (!current) loadModels();
-});
 
 // ---- running a review -----------------------------------------------------------------
 
@@ -402,7 +363,7 @@ async function runAnalysis(body, name) {
   const model = models.find((m) => m.id === chosenModel);
   if (model) {
     body.append('provider', model.id);
-    body.append('model', variantOf(model));
+    body.append('model', model.model);
   }
   // Show it in the sidebar immediately, before the server has answered.
   const tempId = `upload-${Date.now()}`;
@@ -417,7 +378,7 @@ async function runAnalysis(body, name) {
     progress: 'Uploading and reading the file…',
     startedAt: Date.now(),
     createdAt: new Date().toISOString(),
-    model: model && { provider: model.id, label: model.label, model: variantOf(model) },
+    model: model && { provider: model.id, label: model.label, model: model.model },
   };
   records.set(tempId, temp);
   touch(temp);

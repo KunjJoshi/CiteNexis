@@ -127,7 +127,7 @@ function makeProvider({ name, label, about, setupHint, apiKey, baseURL, model, e
 export const openaiProvider = makeProvider({
   name: 'openai',
   label: 'OpenAI',
-  about: 'Sent to OpenAI. Usually faster than a local model.',
+  about: 'Sent to OpenAI.',
   setupHint: 'Add OPENAI_API_KEY to .env and restart the server.',
   apiKey: config.openaiApiKey,
   model: config.openaiModel,
@@ -137,7 +137,7 @@ export const openaiProvider = makeProvider({
 export const openrouterProvider = makeProvider({
   name: 'openrouter',
   label: 'OpenRouter',
-  about: "Sent to OpenRouter and the model's vendor. Usually faster than a local model.",
+  about: "Sent to OpenRouter and the model's vendor.",
   apiKey: config.openrouterApiKey,
   baseURL: 'https://openrouter.ai/api/v1',
   model: config.openrouterModel,
