@@ -79,3 +79,24 @@ test('the app and its favicon are served', async () => {
   assert.equal((await get('/')).status, 200);
   assert.equal((await get('/favicon.jpeg')).headers.get('content-type'), 'image/jpeg');
 });
+
+test('an OpenRouter key in OPENAI_API_KEY is used for OpenRouter, and the OpenAI option says why it is unavailable', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const script = `
+    const { listModels } = await import('./server/llm/index.js');
+    console.log(JSON.stringify(await listModels()));`;
+  const env = { ...process.env, OPENAI_API_KEY: 'sk-or-test-not-a-real-key', OPENROUTER_MODEL: 'openai/gpt-5-mini' };
+  const models = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env, encoding: 'utf8' }));
+  const [openrouter, openai] = models;
+  assert.equal(openrouter.id, 'openrouter');
+  assert.equal(openrouter.available, true);
+  assert.match(openrouter.about, /Runs OpenAI's gpt-5-mini through OpenRouter/);
+  assert.equal(openai.available, false);
+  assert.match(openai.reason, /OpenRouter key/);
+});
+
+test('openrouterAbout names the model vendor', async () => {
+  const { openrouterAbout } = await import('../server/llm/openai.js');
+  assert.match(openrouterAbout('anthropic/claude-sonnet-4'), /Anthropic's claude-sonnet-4/);
+  assert.equal(openrouterAbout('no-vendor'), "Sent to OpenRouter and the model's vendor.");
+});

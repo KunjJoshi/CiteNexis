@@ -28,6 +28,8 @@ export const config = {
 
   // An "sk-or-" key in OPENAI_API_KEY belongs to OpenRouter, not OpenAI.
   openaiApiKey: env.OPENAI_API_KEY?.startsWith('sk-or-') ? undefined : env.OPENAI_API_KEY,
+  // So the OpenAI option can explain why it's unavailable when the only key is an OpenRouter one.
+  openaiKeyIsOpenRouter: Boolean(env.OPENAI_API_KEY?.startsWith('sk-or-')),
   openaiModel: env.OPENAI_MODEL ?? 'gpt-5-mini',
   openrouterApiKey: openrouterKey,
   // OpenRouter model ids are "vendor/model"; OPENAI_MODEL is accepted too, and gets "openai/" if it has no vendor.

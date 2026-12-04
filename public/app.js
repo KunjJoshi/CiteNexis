@@ -343,7 +343,8 @@ function renderModels() {
         }),
         el('span.mo-head', {},
           el('span.mo-name', {}, m.label),
-          m.model ? el('span.mo-model', {}, m.model) : null,
+          // An unavailable option can't run anything, so naming its model would only confuse.
+          m.available && m.model ? el('span.mo-model', {}, m.model) : null,
         ),
         el('span.mo-about', {}, m.about),
         m.available

@@ -124,11 +124,22 @@ function makeProvider({ name, label, about, setupHint, apiKey, baseURL, model, e
   };
 }
 
+// The company behind an OpenRouter model id: "openai/gpt-5-mini" -> "OpenAI".
+const VENDORS = { openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google', 'meta-llama': 'Meta', mistralai: 'Mistral', deepseek: 'DeepSeek', 'x-ai': 'xAI', qwen: 'Qwen' };
+export function openrouterAbout(model) {
+  const [vendor, name] = String(model ?? '').split('/');
+  if (!name) return "Sent to OpenRouter and the model's vendor.";
+  const company = VENDORS[vendor] ?? vendor;
+  return `Runs ${company}'s ${name} through OpenRouter. Sent to OpenRouter and ${company}.`;
+}
+
 export const openaiProvider = makeProvider({
   name: 'openai',
   label: 'OpenAI',
   about: 'Sent to OpenAI.',
-  setupHint: 'Add OPENAI_API_KEY to .env and restart the server.',
+  setupHint: config.openaiKeyIsOpenRouter
+    ? "The key in OPENAI_API_KEY is an OpenRouter key (sk-or-…), so it's used under OpenRouter, which runs the same models. To use OpenAI directly, add an OpenAI key (sk-proj-…) and restart the server."
+    : 'Add OPENAI_API_KEY to .env and restart the server.',
   apiKey: config.openaiApiKey,
   model: config.openaiModel,
   billingUrl: 'platform.openai.com',
@@ -137,7 +148,7 @@ export const openaiProvider = makeProvider({
 export const openrouterProvider = makeProvider({
   name: 'openrouter',
   label: 'OpenRouter',
-  about: "Sent to OpenRouter and the model's vendor.",
+  about: openrouterAbout(config.openrouterModel),
   apiKey: config.openrouterApiKey,
   baseURL: 'https://openrouter.ai/api/v1',
   model: config.openrouterModel,
