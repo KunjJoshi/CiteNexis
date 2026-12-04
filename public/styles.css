@@ -746,18 +746,19 @@ button.primary.small { padding: 4px 12px; font-size: 12px; }
   color: var(--ink);
 }
 
+/* The backdrop only catches clicks during the tour. The spotlight's shadow does the dimming, so the
+   area being explained stays clear and sharp instead of dimmed and blurred with everything else. */
 .tour-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(1px);
+  background: transparent;
   z-index: 9990;
-  animation: tourFadeIn 0.2s ease-out;
 }
 .tour-spotlight {
   position: fixed;
   border-radius: 8px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45), 0 0 0 2.5px var(--accent), 0 8px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6), 0 0 0 2.5px var(--accent), 0 0 24px 4px color-mix(in srgb, var(--accent) 35%, transparent);
+  animation: tourFadeIn 0.2s ease-out;
   z-index: 9991;
   pointer-events: none;
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
