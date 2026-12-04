@@ -58,6 +58,10 @@ export const config = {
   voyageApiKey: env.VOYAGE_API_KEY,
   voyageModel: env.VOYAGE_MODEL ?? 'voyage-law-2',
   localModel: env.LOCAL_EMBEDDING_MODEL ?? 'Xenova/bge-small-en-v1.5',
+  // fp32 (default) or q8 (quantized: about a quarter of the memory, near-identical results).
+  // Changing it starts a separate index, so guidelines must be uploaded again.
+  localDtype: env.LOCAL_EMBEDDING_DTYPE ?? 'fp32',
+  localEmbedBatch: Math.max(1, Number(env.LOCAL_EMBEDDING_BATCH ?? 8)),
 
   // Retrieval
   chunkSize: Number(env.CHUNK_SIZE ?? 1200),

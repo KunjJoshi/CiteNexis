@@ -15,3 +15,12 @@ services:
         sync: false
       - key: FEATURE_SUGGESTIONS
         value: "false"
+      # Fit in the free plan's 512 MB: quantized embedding model, small batches, one thread.
+      - key: LOCAL_EMBEDDING_DTYPE
+        value: q8
+      - key: LOCAL_EMBEDDING_BATCH
+        value: "4"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=256

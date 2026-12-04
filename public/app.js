@@ -34,13 +34,38 @@ function el(spec, attrs = {}, ...children) {
   return node;
 }
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, opts);
-  if (!res.ok && res.status !== 204) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Request failed (${res.status})`);
+/**
+ * Read a response body as JSON without failing on an empty or non-JSON body. A server that crashed,
+ * ran out of memory, or is still waking up (hosting proxies answer 502/503) often sends nothing.
+ */
+async function readJSON(res) {
+  const text = await res.text().catch(() => '');
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
-  return res.status === 204 ? null : res.json();
+}
+
+function serverError(res, body) {
+  if (body?.error) return new Error(body.error);
+  if ([502, 503, 504].includes(res.status)) {
+    return new Error(`The server is not responding (HTTP ${res.status}). It may be starting up or have crashed (for example, run out of memory). Wait a minute and retry, or check the server logs.`);
+  }
+  return new Error(`The server sent an empty or unreadable response (HTTP ${res.status}). Check the server logs.`);
+}
+
+async function api(path, opts = {}) {
+  let res;
+  try {
+    res = await fetch(path, opts);
+  } catch {
+    throw new Error('Could not reach the server. Check that it is running.');
+  }
+  const body = await readJSON(res);
+  if (!res.ok) throw serverError(res, body);
+  return body;
 }
 
 // ---- state ---------------------------------------------------------------------
@@ -106,13 +131,19 @@ async function uploadGuidelines(files) {
   const form = new FormData();
   for (const f of files) form.append('files', f);
   try {
-    const res = await fetch('/api/guidelines', { method: 'POST', body: form });
-    const body = await res.json();
+    let res;
+    try {
+      res = await fetch('/api/guidelines', { method: 'POST', body: form });
+    } catch {
+      throw new Error('Could not reach the server. Check that it is running.');
+    }
+    const body = await readJSON(res);
+    if (!body) throw serverError(res, body);
     if (body.failed?.length) {
       status.className = 'inline-status error';
       status.textContent = body.failed.map((f) => `${f.name}: ${f.error}`).join(' ');
     } else if (!res.ok) {
-      throw new Error(body.error);
+      throw serverError(res, body);
     } else {
       status.textContent = `Added ${body.added.length} file${body.added.length === 1 ? '' : 's'}.`;
       setTimeout(() => (status.hidden = true), 2500);

@@ -29,7 +29,7 @@ let localPipeline;
 async function localEmbed(texts, inputType) {
   if (!localPipeline) {
     const { pipeline } = await import('@huggingface/transformers');
-    localPipeline = pipeline('feature-extraction', config.localModel, { dtype: 'fp32' });
+    localPipeline = pipeline('feature-extraction', config.localModel, { dtype: config.localDtype });
   }
   const extractor = await localPipeline;
   // BGE models expect this instruction prefix on queries (not on documents).
@@ -37,8 +37,11 @@ async function localEmbed(texts, inputType) {
     ? 'Represent this sentence for searching relevant passages: '
     : '';
   const out = [];
-  for (let i = 0; i < texts.length; i += BATCH) {
-    const batch = texts.slice(i, i + BATCH).map((t) => prefix + t);
+  // Small batches: memory for attention grows with batch size x tokens^2, so a batch of 64 long
+  // chunks needs hundreds of MB and gets the server killed on a 512 MB host.
+  const size = config.localEmbedBatch;
+  for (let i = 0; i < texts.length; i += size) {
+    const batch = texts.slice(i, i + size).map((t) => prefix + t);
     const tensor = await extractor(batch, { pooling: 'mean', normalize: true });
     out.push(...tensor.tolist());
   }
@@ -49,7 +52,7 @@ async function localEmbed(texts, inputType) {
 export const embeddingSpace =
   config.embeddingProvider === 'voyage'
     ? `voyage_${config.voyageModel}`
-    : `local_${config.localModel}`;
+    : `local_${config.localModel}${config.localDtype === 'fp32' ? '' : `_${config.localDtype}`}`;
 
 /** @param {'document'|'query'} inputType */
 export function embed(texts, inputType) {
