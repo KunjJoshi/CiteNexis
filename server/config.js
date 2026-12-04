@@ -21,13 +21,15 @@ export const config = {
   // Off by default; the judge decides on each claim themselves.
   suggestions: /^(1|true|on|yes)$/i.test(env.FEATURE_SUGGESTIONS ?? ''),
 
-  // Every provider with credentials (plus Ollama, which needs none) can be picked for each review.
-  // LLM_PROVIDER sets the default: "openai", "openrouter", "anthropic" (Claude), "gemini" (free tier),
-  // or "ollama" (free, local). Unset, the first provider with a key is the default, else Ollama.
+  // Every provider with credentials can be picked for each review.
+  // LLM_PROVIDER sets the default: "openai", "openrouter", "anthropic" (Claude), or "gemini" (free tier).
+  // Unset, the first provider with a key is the default.
   llmProvider: env.LLM_PROVIDER || undefined,
 
   // An "sk-or-" key in OPENAI_API_KEY belongs to OpenRouter, not OpenAI.
   openaiApiKey: env.OPENAI_API_KEY?.startsWith('sk-or-') ? undefined : env.OPENAI_API_KEY,
+  // So the OpenAI option can explain why it's unavailable when the only key is an OpenRouter one.
+  openaiKeyIsOpenRouter: Boolean(env.OPENAI_API_KEY?.startsWith('sk-or-')),
   openaiModel: env.OPENAI_MODEL ?? 'gpt-5-mini',
   openrouterApiKey: openrouterKey,
   // OpenRouter model ids are "vendor/model"; OPENAI_MODEL is accepted too, and gets "openai/" if it has no vendor.
@@ -40,9 +42,6 @@ export const config = {
   llmIdleMs: Number(env.LLM_IDLE_MS ?? 90000),
   openaiMaxOutput: Number(env.OPENAI_MAX_OUTPUT ?? 32000),
   assessConcurrencyOverride: env.ASSESS_CONCURRENCY ? Number(env.ASSESS_CONCURRENCY) : undefined,
-
-  ollamaUrl: (env.OLLAMA_URL ?? 'http://127.0.0.1:11434').replace(/\/$/, ''),
-  ollamaContext: Number(env.OLLAMA_CONTEXT ?? 16384),
 
   geminiApiKey: env.GEMINI_API_KEY,
   geminiModel: env.GEMINI_MODEL ?? 'gemini-2.5-flash',

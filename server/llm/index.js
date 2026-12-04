@@ -1,10 +1,9 @@
 // The model providers a review can use, and the two review tasks (find claims, assess one claim).
-// Every provider with credentials is offered, plus Ollama, which runs locally and needs none.
+// Every provider with credentials is offered.
 // Each review picks one; LLM_PROVIDER sets the default.
 import { config } from '../config.js';
 import { anthropicProvider } from './anthropic.js';
 import { geminiProvider } from './gemini.js';
-import { ollamaProvider } from './ollama.js';
 import { openaiProvider, openrouterProvider } from './openai.js';
 import {
   EXTRACT_SYSTEM,
@@ -21,14 +20,14 @@ import {
 } from './prompts.js';
 
 // Display order, and the order in which a default is picked when LLM_PROVIDER is unset.
-const ALL = [openrouterProvider, openaiProvider, anthropicProvider, geminiProvider, ollamaProvider];
+const ALL = [openrouterProvider, openaiProvider, anthropicProvider, geminiProvider];
 
 if (config.llmProvider && !ALL.some((p) => p.name === config.llmProvider)) {
   throw new Error(`Unknown LLM_PROVIDER "${config.llmProvider}". Use one of: ${ALL.map((p) => p.name).join(', ')}.`);
 }
 
 // Usable without further setup. LLM_PROVIDER counts as opting in (Claude can sign in without a key).
-const ready = (p) => p.configured || p.local || p.name === config.llmProvider;
+const ready = (p) => p.configured || p.name === config.llmProvider;
 
 /**
  * The providers shown in the app: every ready one, plus OpenAI even without a key, so people can see
@@ -36,31 +35,22 @@ const ready = (p) => p.configured || p.local || p.name === config.llmProvider;
  */
 export const providers = ALL.filter((p) => ready(p) || p === openaiProvider);
 
+// With no key set, OpenAI is the default: it shows as unavailable, with how to add a key.
 export const defaultProvider =
-  providers.find((p) => p.name === config.llmProvider) ?? providers.find((p) => ready(p) && !p.local) ?? ollamaProvider;
+  providers.find((p) => p.name === config.llmProvider) ?? providers.find(ready) ?? openaiProvider;
 
-const statusOf = async (p) => {
-  if (!ready(p)) return { available: false, reason: p.setupHint };
-  return p.check ? p.check() : { available: true };
-};
-
-// A provider either has one configured model, or (Ollama) a list of installed ones to choose from.
-function withModel(p, { choices, defaultChoice, ...status }) {
-  return choices ? { ...status, model: defaultChoice, choices } : { ...status, model: p.model };
-}
+const statusOf = (p) => (ready(p) ? { available: true } : { available: false, reason: p.setupHint });
 
 /** What the app shows in its model picker. */
 export async function listModels() {
-  return Promise.all(
-    providers.map(async (p) => ({
-      id: p.name,
-      label: p.label,
-      about: p.about,
-      local: Boolean(p.local),
-      default: p === defaultProvider,
-      ...withModel(p, await statusOf(p)),
-    })),
-  );
+  return providers.map((p) => ({
+    id: p.name,
+    label: p.label,
+    about: p.about,
+    default: p === defaultProvider,
+    model: p.model,
+    ...statusOf(p),
+  }));
 }
 
 /**
@@ -71,10 +61,10 @@ export async function listModels() {
 export async function resolveProvider(name, model) {
   const provider = name ? providers.find((p) => p.name === name) : defaultProvider;
   if (!provider) return { error: `"${name}" is not one of the models set up on this server.` };
-  const status = withModel(provider, await statusOf(provider));
+  const status = statusOf(provider);
   if (!status.available) return { error: status.reason };
-  if (!model) return { provider, model: status.model };
-  if (status.choices ? !status.choices.includes(model) : model !== status.model) {
+  if (!model) return { provider, model: provider.model };
+  if (model !== provider.model) {
     return { error: `"${model}" is not available for ${provider.label}.` };
   }
   return { provider, model };

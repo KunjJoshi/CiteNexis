@@ -29,7 +29,7 @@ export function createApp() {
     });
   });
 
-  // The models a review can use, with whether each is usable right now (Ollama may not be running).
+  // The models a review can use, with whether each is usable right now (a provider needs its API key).
   app.get('/api/models', wrap(async (_req, res) => res.json(await listModels())));
 
   // ---- guideline library --------------------------------------------------------
@@ -78,7 +78,7 @@ export function createApp() {
   });
 
   // Starts a review in the background and returns its id right away.
-  // Optional fields `provider` (an id from /api/models) and `model` (for Ollama, one of its `choices`) pick
+  // Optional fields `provider` (an id from /api/models) and `model` (that provider's model) pick
   // what reviews it; otherwise the defaults are used.
   app.post(
     '/api/analyses',

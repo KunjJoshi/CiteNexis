@@ -20,7 +20,7 @@ const STEPS_UPLOAD = [
   {
     target: '#model-picker',
     title: '2. Choose the AI model',
-    text: 'Pick which AI checks the claims. Cloud models such as OpenAI are fast, but the motion is sent to that company. The local model runs through Ollama on the computer hosting Motion Review, so nothing leaves it, but it is slower.',
+    text: 'Pick which AI checks the claims. Each option is a company\'s model, and the motion is sent to that company to be checked. Options without an API key set up show how to add one.',
     placement: 'bottom',
   },
   {
