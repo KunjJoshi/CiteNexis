@@ -1,8 +1,8 @@
-// Built-in sample guidelines (the Ashford County rules from samples/), so a fresh server, such as one on
-// Render's free plan where data/ is wiped on every deploy, has a library ready without anyone uploading
-// anything. They ship already split into passages and embedded (seed/sample-guidelines.json, made by
-// `npm run build-seed`), so loading them takes a moment instead of a model run. If the server uses an
-// embedding model the file has no vectors for, the passages are embedded once at startup instead.
+// Built-in guidelines: every document in guidelines/ (the Ashford County rules to start with), so a fresh
+// server, such as one on Render's free plan where data/ is wiped on every deploy, has a library ready
+// without anyone uploading anything. They ship already split into passages and embedded
+// (seed/sample-guidelines.json, made by `npm run build-seed`), so loading them takes a moment instead of a
+// model run. A document with no vectors for this server's embedding model is embedded once at startup.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +10,11 @@ import { config } from './config.js';
 import { embed, embeddingSpace } from './embeddings.js';
 import { addGuideline, listGuidelines, passageText } from './vectorstore.js';
 
-export const SEED_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'seed', 'sample-guidelines.json');
-// Records which embedding spaces the samples were added in, so a sample someone deleted doesn't come back.
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const GUIDELINES_DIR = path.join(ROOT, 'guidelines');
+export const SEED_FILE = path.join(ROOT, 'seed', 'sample-guidelines.json');
+// Which built-in documents each embedding space has had, by name: a new one is added to an existing
+// library, and one someone deleted doesn't come back.
 const MARKER = path.join(config.dataDir, 'samples-loaded.json');
 
 const readJSON = (file, fallback) => {
@@ -23,34 +26,46 @@ const readJSON = (file, fallback) => {
 };
 
 /**
- * Add the sample guidelines if this library has never had them. Never throws.
- * @returns {Promise<{ added: number, embedded: boolean } | null>} null if there was nothing to do
+ * Add any built-in guideline this library hasn't had yet. Never throws.
+ * @returns {Promise<{ added: number, embedded: number } | null>} null if there was nothing to add.
+ *   `embedded`: how many had no ready-made vectors for this model and were embedded now.
  */
 export async function loadSampleGuidelines() {
   if (!config.sampleGuidelines) return null;
-  const loaded = readJSON(MARKER, []);
-  if (loaded.includes(embeddingSpace)) return null;
   const seed = readJSON(SEED_FILE, null);
   if (!seed?.docs?.length) return null;
-  // Someone may have uploaded the same files already (before this feature): don't add them twice.
+  const marker = readJSON(MARKER, {});
+  const loaded = new Set(Array.isArray(marker[embeddingSpace]) ? marker[embeddingSpace] : []);
+  // Skip ones this library had before, and files someone uploaded under the same name.
   const have = new Set(listGuidelines().map((g) => g.name));
-  const wanted = seed.docs.map((d, i) => ({ d, i })).filter(({ d }) => !have.has(d.name));
-  try {
-    if (!wanted.length) {
-      fs.writeFileSync(MARKER, JSON.stringify([...loaded, embeddingSpace]));
-      return null;
+  const remember = (names) => {
+    for (const n of names) loaded.add(n);
+    try {
+      fs.writeFileSync(MARKER, JSON.stringify({ ...(typeof marker === 'object' && !Array.isArray(marker) ? marker : {}), [embeddingSpace]: [...loaded] }));
+    } catch (err) {
+      console.warn('Could not record the loaded sample guidelines:', err.message);
     }
-    let vectors = seed.vectors?.[embeddingSpace];
-    const embedded = !vectors;
-    // No ready-made vectors for this model: embed the passages now, once.
-    vectors ??= await Promise.all(seed.docs.map((d) => embed(d.chunks.map(passageText), 'document')));
-    for (const { d, i } of wanted) {
-      await addGuideline({ name: d.name, pages: d.pages, characters: d.characters, chunks: d.chunks, vectors: vectors[i], sample: true });
+  };
+
+  const wanted = seed.docs.filter((d) => !loaded.has(d.name));
+  const toAdd = wanted.filter((d) => !have.has(d.name));
+  let added = 0;
+  let embedded = 0;
+  for (const d of toAdd) {
+    try {
+      let vectors = d.vectors?.[embeddingSpace];
+      if (!vectors) {
+        vectors = await embed(d.chunks.map(passageText), 'document');
+        embedded++;
+      }
+      await addGuideline({ name: d.name, pages: d.pages, characters: d.characters, chunks: d.chunks, vectors, sample: true });
+      added++;
+    } catch (err) {
+      console.warn(`Could not load the sample guideline ${d.name}:`, err.message);
+      // Not remembered, so it's tried again on the next start.
+      wanted.splice(wanted.indexOf(d), 1);
     }
-    fs.writeFileSync(MARKER, JSON.stringify([...loaded, embeddingSpace]));
-    return { added: wanted.length, embedded };
-  } catch (err) {
-    console.warn('Could not load the sample guidelines:', err.message);
-    return null;
   }
+  if (wanted.length) remember(wanted.map((d) => d.name));
+  return added ? { added, embedded } : null;
 }
