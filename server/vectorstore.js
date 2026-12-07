@@ -66,16 +66,18 @@ export function listGuidelines() {
 
 // ---- writes --------------------------------------------------------------
 
-export async function addGuideline({ name, title, pages }) {
-  const docId = crypto.randomUUID();
-  const chunks = chunkPages(pages, { size: config.chunkSize, overlap: config.chunkOverlap });
-  if (!chunks.length) throw new Error(`"${name}" contains no text to index.`);
+/** The text embedded for a passage: its heading along with the text, so short passages keep their context. */
+export const passageText = (c) => (c.heading ? `${c.heading}\n${c.text}` : c.text);
 
-  // Embed the heading along with the text so short passages keep their context.
-  const vectors = await embed(
-    chunks.map((c) => (c.heading ? `${c.heading}\n${c.text}` : c.text)),
-    'document',
-  );
+/**
+ * Add a guideline to the library. `chunks` and `vectors` may be given already made (the built-in
+ * sample guidelines ship with them), so nothing has to be embedded.
+ */
+export async function addGuideline({ name, title, pages, chunks, vectors, sample = false, characters }) {
+  const docId = crypto.randomUUID();
+  chunks ??= chunkPages(pages, { size: config.chunkSize, overlap: config.chunkOverlap });
+  if (!chunks.length) throw new Error(`"${name}" contains no text to index.`);
+  vectors ??= await embed(chunks.map(passageText), 'document');
 
   const rows = chunks.map((c, i) => ({
     id: `${docId}:${i}`,
@@ -102,10 +104,11 @@ export async function addGuideline({ name, title, pages }) {
     id: docId,
     name,
     title: title || name,
-    pages: pages.length,
+    pages: Array.isArray(pages) ? pages.length : pages,
     chunks: rows.length,
-    characters: pages.reduce((n, p) => n + p.length, 0),
+    characters: characters ?? pages.reduce((n, p) => n + p.length, 0),
     embeddingSpace,
+    ...(sample ? { sample: true } : {}),
     addedAt: new Date().toISOString(),
   };
   writeCatalog([...readCatalog(), entry]);

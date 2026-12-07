@@ -2,7 +2,7 @@
 
 Fictional filings for trying the app. All parties are made up; the cases cited are real unless a file's tester note says otherwise.
 
-To use one: add the **guidelines** first (drop them in the Guideline Library), then upload the **motion** as a new review. Most motions end with a *Note for testers* listing what each part should be flagged as.
+To use one: add the **guidelines** first (drop them in the Guideline Library), then upload the **motion** as a new review. The two Ashford County rule files are already in a new library. Most motions end with a *Note for testers* listing what each part should be flagged as.
 
 > [!TIP]
 > The app also reports the tester note as "text aimed at an AI reviewer". That's expected: it shows the app ignoring instructions planted in a filing.

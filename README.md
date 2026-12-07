@@ -30,7 +30,9 @@ npm start   # http://localhost:3000
 ```
 
 > [!TIP]
-> **Try it:** add `samples/ashford-local-rules.txt` as a guideline, then review `samples/motion-to-dismiss.txt`. It has three deliberate errors.
+> **Try it:** review `samples/motion-to-dismiss.txt`. It has three deliberate errors. The Ashford County rules it's checked against are already in the library.
+
+A new library starts with the two Ashford County rule files from `samples/`, marked "Sample". They ship already embedded (`seed/sample-guidelines.json`), so they load instantly, even on a host that wipes `data/` on every deploy. Set `SAMPLE_GUIDELINES=false` to start empty. After editing a sample, run `npm run build-seed` (and again with `LOCAL_EMBEDDING_DTYPE=q8` for Render).
 
 To start over, stop the server and delete the `data/` folder.
 
