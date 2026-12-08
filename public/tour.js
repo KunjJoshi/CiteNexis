@@ -38,7 +38,7 @@ const STEPS_UPLOAD = [
   {
     target: '.upload-card .paste',
     title: '5. Quick Test with Samples',
-    text: 'Tip: Add "samples/ashford-local-rules.txt" to guidelines, then test "samples/motion-to-dismiss.txt" to see red flags (contradictions) and yellow warnings in action!',
+    text: 'Tip: The Ashford County rules are already in the library. Test "samples/motion-to-dismiss.txt" to see red flags (contradictions) and yellow warnings in action!',
     placement: 'top',
   },
 ];

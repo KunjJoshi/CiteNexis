@@ -30,6 +30,10 @@ async function localEmbed(texts, inputType) {
   if (!localPipeline) {
     const { pipeline } = await import('@huggingface/transformers');
     localPipeline = pipeline('feature-extraction', config.localModel, { dtype: config.localDtype });
+    // A failed download shouldn't stick: let the next call try again.
+    localPipeline.catch(() => {
+      localPipeline = undefined;
+    });
   }
   const extractor = await localPipeline;
   // BGE models expect this instruction prefix on queries (not on documents).
@@ -60,4 +64,21 @@ export function embed(texts, inputType) {
   return config.embeddingProvider === 'voyage'
     ? voyageEmbed(texts, inputType)
     : localEmbed(texts, inputType);
+}
+
+/**
+ * Download (if needed) and load the local model now, so the first review doesn't wait for it.
+ * Nothing to do with Voyage, which is an API. Never throws.
+ * @returns {Promise<number | null>} how long it took in ms, or null if skipped or failed
+ */
+export async function warmUpEmbeddings() {
+  if (config.embeddingProvider === 'voyage') return null;
+  const started = Date.now();
+  try {
+    await localEmbed(['warm up'], 'query');
+    return Date.now() - started;
+  } catch (err) {
+    console.warn('Could not load the embedding model yet; the first search will try again.', err.message);
+    return null;
+  }
 }

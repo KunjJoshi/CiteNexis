@@ -30,7 +30,20 @@ npm start   # http://localhost:3000
 ```
 
 > [!TIP]
-> **Try it:** add `samples/ashford-local-rules.txt` as a guideline, then review `samples/motion-to-dismiss.txt`. It has three deliberate errors.
+> **Try it:** review `samples/motion-to-dismiss.txt`. It has three deliberate errors. The Ashford County rules it's checked against are already in the library.
+
+### Built-in guidelines
+
+Every document in `guidelines/` (the two Ashford County rule files, to start with) is built into the library, marked "Sample". They ship already embedded in `seed/sample-guidelines.json`, so they load instantly, even on a host that wipes `data/` on every deploy.
+
+To add one, put the PDF or text file in `guidelines/` and run:
+
+```bash
+npm run build-seed                           # for the default model
+LOCAL_EMBEDDING_DTYPE=q8 npm run build-seed  # for the smaller model Render uses
+```
+
+Commit the new file and `seed/sample-guidelines.json`. On its next start, every server adds the new document, including ones that already have the others. A built-in document someone deleted stays deleted. Set `SAMPLE_GUIDELINES=false` to start with an empty library.
 
 To start over, stop the server and delete the `data/` folder.
 
@@ -133,7 +146,10 @@ CourtListener doesn't cover statutes, so statutes (like `Ind. Code § 31-17-2.2-
 │   ├── tour.js           guided walkthrough
 │   ├── styles.css
 │   └── favicon.jpeg
-├── samples/              example rules and motions
+├── guidelines/           built-in guidelines, pre-embedded into seed/
+├── seed/                 sample-guidelines.json (npm run build-seed)
+├── scripts/              build-seed.js
+├── samples/              example motions and test files
 └── tests/                npm test
 ```
 

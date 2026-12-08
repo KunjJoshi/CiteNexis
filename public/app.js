@@ -106,7 +106,7 @@ async function loadGuidelines() {
           el('li', {},
             el('div.name', {},
               el('div', { title: d.title }, d.title),
-              el('div.sub', {}, `${d.pages} page${d.pages === 1 ? '' : 's'} · ${d.chunks} passages`),
+              el('div.sub', {}, `${d.sample ? 'Sample · ' : ''}${d.pages} page${d.pages === 1 ? '' : 's'} · ${d.chunks} passages`),
             ),
             el('button.remove', {
               title: 'Remove from library',

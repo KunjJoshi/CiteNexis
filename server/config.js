@@ -63,6 +63,9 @@ export const config = {
   localDtype: env.LOCAL_EMBEDDING_DTYPE ?? 'fp32',
   localEmbedBatch: Math.max(1, Number(env.LOCAL_EMBEDDING_BATCH ?? 8)),
 
+  // Load the built-in sample guidelines (Ashford County) into an empty library. On unless "false".
+  sampleGuidelines: !/^(0|false|off|no)$/i.test(env.SAMPLE_GUIDELINES ?? ''),
+
   // Retrieval
   chunkSize: Number(env.CHUNK_SIZE ?? 1200),
   chunkOverlap: Number(env.CHUNK_OVERLAP ?? 200),

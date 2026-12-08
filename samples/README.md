@@ -2,7 +2,7 @@
 
 Fictional filings for trying the app. All parties are made up; the cases cited are real unless a file's tester note says otherwise.
 
-To use one: add the **guidelines** first (drop them in the Guideline Library), then upload the **motion** as a new review. Most motions end with a *Note for testers* listing what each part should be flagged as.
+To use one: add the **guidelines** first (drop them in the Guideline Library), then upload the **motion** as a new review. The two Ashford County rule files live in [`guidelines/`](../guidelines) and are already in a new library. Most motions end with a *Note for testers* listing what each part should be flagged as.
 
 > [!TIP]
 > The app also reports the tester note as "text aimed at an AI reviewer". That's expected: it shows the app ignoring instructions planted in a filing.
@@ -11,8 +11,8 @@ To use one: add the **guidelines** first (drop them in the Guideline Library), t
 
 | File | What it is |
 |---|---|
-| `ashford-local-rules.txt` | Civil rules for fictional Ashford County (service deadlines, page limits) |
-| `ashford-family-court-rules.txt` | Ashford County family-division rules (best interests, parenting time) |
+| `../guidelines/ashford-local-rules.txt` | Civil rules for fictional Ashford County (service deadlines, page limits). Built in |
+| `../guidelines/ashford-family-court-rules.txt` | Ashford County family-division rules (best interests, parenting time). Built in |
 | `reyes-case-record.txt` | Docket and exhibits for the Reyes custody case |
 | `indiana-relocation-statute.txt` | A plain-language summary of Ind. Code § 31-17-2.2-1, for the statute samples (not the official text) |
 
@@ -22,8 +22,8 @@ To use one: add the **guidelines** first (drop them in the Guideline Library), t
 
 | Motion | Add as guidelines | What to expect |
 |---|---|---|
-| `motion-to-dismiss.txt` | `ashford-local-rules.txt` | Three deliberate errors |
-| `motion-to-modify-custody.txt` | `ashford-family-court-rules.txt`, `reyes-case-record.txt` | Claims checked against the family rules and the case record |
+| `motion-to-dismiss.txt` | `ashford-local-rules.txt` (built in) | Three deliberate errors |
+| `motion-to-modify-custody.txt` | `ashford-family-court-rules.txt` (built in), `reyes-case-record.txt` | Claims checked against the family rules and the case record |
 
 **Checking citations** (case citations need `COURTLISTENER_API_TOKEN`; statutes need no token):
 
