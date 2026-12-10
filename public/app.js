@@ -974,6 +974,7 @@ function suggestionBubble(c, { interactive }) {
     return el('span.sbubble.sb-finding' + (edited ? '.sb-edited' : ''), { dataset: { claim: c.id } },
       el('span.sb-label', {}, label),
       el('span.sb-text', {}, a?.headline || c.claim),
+      el('span.sb-by', {}, edited ? 'Suggestion edited by judge' : 'Suggestion used by judge'),
     );
   }
   return el('span.sbubble' + (edited ? '.sb-edited' : ''), { dataset: { claim: c.id }, title: 'Open this claim' },

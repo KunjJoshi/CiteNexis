@@ -1082,3 +1082,6 @@ button.primary.small { padding: 4px 12px; font-size: 12px; }
 @media print {
   .rp-motion, .rp-motion mark, .sbubble { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.sb-by { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; font-style: italic; color: #3b6cb3; }
+.sbubble.sb-edited .sb-by { color: #8a5a12; }
+.rp-motion .sb-by { font-size: 7.5pt; }
