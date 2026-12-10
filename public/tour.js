@@ -71,7 +71,7 @@ const STEPS_ANALYSIS = [
   {
     target: '#claim-list',
     title: 'Judicial Decisions & Evidence',
-    text: 'Examine quoted guideline passages and pressure-test questions. You can record your rulings directly: Approve, Reject, or Edit proposed language.',
+    text: 'Examine quoted guideline passages and pressure-test questions. For each suggestion, choose Use, Ignore, or Edit. Suggestions you use or edit appear as bubbles over the claim in the motion and in the PDF.',
     placement: 'left',
   },
 ];

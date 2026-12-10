@@ -10,7 +10,7 @@ const dateTime = (iso) =>
  * exactly what the screen says.
  */
 export function buildReport(r, ui) {
-  const { el, VERDICT_LABEL, CATEGORY_LABEL, citationStatusLabel, decisionLabel, sourceLabel, highlightOf, thresholds } = ui;
+  const { el, VERDICT_LABEL, CATEGORY_LABEL, citationStatusLabel, decisionLabel, sourceLabel, highlightOf, thresholds, motionNodes, bubbleText } = ui;
   const s = r.summary ?? {};
   const claims = r.claims ?? [];
   const cites = r.citations ?? [];
@@ -60,6 +60,9 @@ export function buildReport(r, ui) {
       linked.length
         ? [el('h5', {}, 'Citations'), el('ul.rp-cites', {}, linked.map((x) => el('li', {}, el('b', {}, `${x.normalized} · ${citationStatusLabel(x)}: `), x.headline)))]
         : null,
+      bubbleText(c)
+        ? [el('h5', {}, c.review.decision === 'edited' ? 'Suggestion (edited by judge)' : 'Suggestion (used by judge)'), el('p.rp-note', {}, bubbleText(c))]
+        : null,
       c.review?.note ? [el('h5', {}, "Judge's note"), el('p.rp-note', {}, c.review.note)] : null,
       c.error ? el('p.rp-muted', {}, `Check failed: ${c.error}`) : null,
     );
@@ -102,6 +105,15 @@ export function buildReport(r, ui) {
       'Scores show how well the uploaded guidelines support each claim. They are a starting point for the court, not a ruling, and the model can be wrong.'),
     s.overview ? [el('h2', {}, 'Overview'), el('p', {}, s.overview)] : null,
     s.keyArguments?.length ? [el('h2', {}, 'Arguments made'), el('ol', {}, s.keyArguments.map((t) => el('li', {}, t)))] : null,
+    r.text
+      ? [
+          el('h2', {}, 'Motion with suggestions'),
+          el('p.rp-muted', {}, claims.some((c) => bubbleText(c))
+            ? 'Suggestions the judge used or edited appear in bubbles directly above the claim they refer to.'
+            : 'No suggestions have been used or edited yet.'),
+          el('div.rp-motion', {}, motionNodes(r, { interactive: false })),
+        ]
+      : null,
     el('h2', {}, 'Claims'),
     claims.length ? null : el('p.rp-muted', {}, 'No claims were found.'),
     claimGroup('Issues for the court', 'rp-red', red),

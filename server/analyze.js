@@ -18,7 +18,8 @@ const DECISIONS_DIR = path.join(config.dataDir, 'decisions');
 fs.mkdirSync(ANALYSES_DIR, { recursive: true });
 fs.mkdirSync(DECISIONS_DIR, { recursive: true });
 
-const DECISIONS = ['approved', 'rejected', 'edited'];
+// used / ignored / edited act on the model's suggestion; approved / rejected come from older reviews.
+const DECISIONS = ['used', 'ignored', 'edited', 'approved', 'rejected'];
 
 function readDecisions(id) {
   try {
