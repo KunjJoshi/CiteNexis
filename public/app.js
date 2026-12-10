@@ -1194,10 +1194,10 @@ $('#doc-tabs').addEventListener('click', (e) => {
   renderDocument();
 });
 
-// ---- judge review: approve / reject / edit ---------------------------------------------
+// ---- judge review: use / ignore / edit ------------------------------------------------
 
 // Feature flags from the server (/api/config). With suggestions off, the model proposes nothing:
-// the judge marks each claim correct or incorrect and can add their own note.
+// the Use / Ignore / Edit box still shows, with Use disabled, so the judge can write their own.
 const features = { suggestions: false };
 
 function decisionLabel(d) {

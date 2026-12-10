@@ -121,7 +121,8 @@ export function createApp() {
     req.on('close', () => unsubscribe?.());
   });
 
-  // The judge's decision on one claim: { decision: 'approved'|'rejected'|'edited'|null, suggestion?, note? }
+  // The judge's decision on one claim: { decision: 'used'|'ignored'|'edited'|null, suggestion?, note? }
+  // (null clears it; 'approved' / 'rejected' are still accepted from reviews decided before Use / Ignore / Edit.)
   app.put('/api/analyses/:id/claims/:claimId/review', (req, res) => {
     try {
       const review = setDecision(req.params.id, req.params.claimId, req.body ?? {});

@@ -12,7 +12,7 @@ import { checkCitations, linkCitations, worse } from './citations.js';
 import { checkStatutes } from './statutes.js';
 
 const ANALYSES_DIR = path.join(config.dataDir, 'analyses');
-// The judge's approve / reject / edit decisions live apart from the analysis record, so a review
+// The judge's use / ignore / edit decisions live apart from the analysis record, so a review
 // that is still running cannot overwrite them when it saves.
 const DECISIONS_DIR = path.join(config.dataDir, 'decisions');
 fs.mkdirSync(ANALYSES_DIR, { recursive: true });
@@ -29,7 +29,7 @@ function readDecisions(id) {
   }
 }
 
-/** Record the judge's decision on one claim. decision: approved | rejected | edited | null (clear). */
+/** Record the judge's decision on one claim. decision: one of DECISIONS, or null to clear it. */
 export function setDecision(id, claimId, { decision, suggestion, note }) {
   if (!getAnalysis(id)) return null;
   if (decision != null && !DECISIONS.includes(decision)) throw new Error('Unknown decision.');
