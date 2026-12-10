@@ -14,7 +14,7 @@ services:
       - key: COURTLISTENER_API_TOKEN   # case-citation check; without it, citations aren't checked
         sync: false
       - key: FEATURE_SUGGESTIONS
-        value: "false"
+        value: "true"
       # Fit in the free plan's 512 MB: quantized embedding model, small batches, one thread.
       - key: LOCAL_EMBEDDING_DTYPE
         value: q8

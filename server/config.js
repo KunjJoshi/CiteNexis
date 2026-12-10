@@ -19,7 +19,8 @@ export const config = {
   dataDir: path.resolve(ROOT, env.DATA_DIR ?? 'data'),
   // Feature flag: have the model propose what the court should do about each claim.
   // Off by default; the judge decides on each claim themselves.
-  suggestions: /^(1|true|on|yes)$/i.test(env.FEATURE_SUGGESTIONS ?? ''),
+  // On by default: the judge Uses, Ignores or Edits each suggestion. FEATURE_SUGGESTIONS=false turns it off.
+  suggestions: !/^(0|false|off|no)$/i.test(env.FEATURE_SUGGESTIONS ?? 'true'),
 
   // Every provider with credentials can be picked for each review.
   // LLM_PROVIDER sets the default: "openai", "openrouter", "anthropic" (Claude), or "gemini" (free tier).

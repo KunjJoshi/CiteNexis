@@ -957,24 +957,62 @@ function renderDocument() {
     return;
   }
   const scroll = doc.scrollTop;
-  const segments = buildSegments(current.text, [...current.claims, ...citationMarks()], current.pageOffsets);
+  doc.replaceChildren(...motionNodes(current, { interactive: true }));
+  doc.scrollTop = scroll;
+}
+
+/**
+ * A bubble for a suggestion the judge Used or Edited, placed just above the claim it belongs to.
+ * On the page it shows the suggestion; in the PDF it shows the claim card's title (the finding)
+ * instead, labelled with the verdict and score.
+ */
+function suggestionBubble(c, { interactive }) {
+  const edited = c.review.decision === 'edited';
+  const a = c.assessment;
+  if (!interactive) {
+    const label = a ? `${VERDICT_LABEL[a.verdict] ?? a.verdict} · ${a.score}/100` : 'Flagged claim';
+    return el('span.sbubble.sb-finding' + (edited ? '.sb-edited' : ''), { dataset: { claim: c.id } },
+      el('span.sb-label', {}, label),
+      el('span.sb-text', {}, a?.headline || c.claim),
+      el('span.sb-by', {}, edited ? 'Suggestion edited by judge' : 'Suggestion used by judge'),
+    );
+  }
+  return el('span.sbubble' + (edited ? '.sb-edited' : ''), { dataset: { claim: c.id }, title: 'Open this claim' },
+    el('span.sb-label', {}, edited ? 'Suggestion · edited by judge' : 'Suggestion'),
+    el('span.sb-text', {}, bubbleText(c)),
+  );
+}
+
+/**
+ * The motion text with highlights and the judge's suggestion bubbles, for the page and for the PDF.
+ * Each bubble goes immediately before its claim's first character, so it sits over that exact claim.
+ */
+function motionNodes(r, { interactive }) {
+  const marks = citationsOf(r).filter((c) => c.highlight === 'red' || c.highlight === 'yellow');
+  const segments = buildSegments(r.text, [...r.claims, ...marks], r.pageOffsets);
+  const bubblesAt = new Map();
+  for (const c of r.claims) {
+    if (!c.span || !bubbleText(c)) continue;
+    if (!bubblesAt.has(c.span.start)) bubblesAt.set(c.span.start, []);
+    bubblesAt.get(c.span.start).push(c);
+  }
   const nodes = [];
   for (const seg of segments) {
     if (seg.pageStart) nodes.push(el('span.page-break', {}, `Page ${seg.pageStart}`));
-    const text = current.text.slice(seg.start, seg.end);
+    for (const c of bubblesAt.get(seg.start) ?? []) nodes.push(suggestionBubble(c, { interactive }));
+    const text = r.text.slice(seg.start, seg.end);
     if (!seg.claimIds.length) {
       nodes.push(text);
       continue;
     }
     nodes.push(
-      el(`mark.h-${seg.highlight}` + (seg.claimIds.includes(selectedId) ? '.focus' : ''), {
+      el(`mark.h-${seg.highlight}` + (interactive && seg.claimIds.includes(selectedId) ? '.focus' : ''), {
         dataset: { claims: seg.claimIds.join(' ') },
-        tabindex: 0,
+        tabindex: interactive ? 0 : undefined,
       }, text),
     );
   }
-  doc.replaceChildren(...nodes);
-  doc.scrollTop = scroll;
+  return nodes;
 }
 
 function matchesFilter(c) {
@@ -1163,19 +1201,25 @@ $('#doc-tabs').addEventListener('click', (e) => {
 const features = { suggestions: false };
 
 function decisionLabel(d) {
-  return features.suggestions
-    ? { approved: 'Approved', rejected: 'Rejected', edited: 'Edited' }[d]
-    : { approved: 'Correct', rejected: 'Incorrect', edited: 'Note' }[d];
+  // approved / rejected only appear on reviews decided before Use / Ignore / Edit existed.
+  return { used: 'Used', ignored: 'Ignored', edited: 'Edited', approved: 'Approved', rejected: 'Rejected' }[d];
 }
 
+/** The suggestion shown for a claim: the judge's edited wording, else the model's. */
 function suggestionOf(c) {
-  if (!features.suggestions) return '';
   return c.review?.decision === 'edited' && c.review.suggestion ? c.review.suggestion : c.assessment?.suggestion || '';
 }
 
-/** The text shown under a claim: the model's suggestion (flag on) or the judge's own note (flag off). */
 function reviewTextOf(c) {
-  return features.suggestions ? suggestionOf(c) : c.review?.note || '';
+  return suggestionOf(c);
+}
+
+/** Text of the suggestion bubble shown in the motion: only for a suggestion the judge Used or Edited. */
+function bubbleText(c) {
+  const d = c.review?.decision;
+  if (d === 'used') return c.assessment?.suggestion || '';
+  if (d === 'edited') return c.review.suggestion || '';
+  return '';
 }
 
 async function decide(c, decision, extra = {}, { toggle = true } = {}) {
@@ -1186,6 +1230,7 @@ async function decide(c, decision, extra = {}, { toggle = true } = {}) {
   c.review = next ? { ...prev, decision: next, ...extra, decidedAt: new Date().toISOString() } : null;
   renderClaims();
   renderSummary();
+  renderDocument();
   try {
     const res = await api(`/api/analyses/${r.id}/claims/${c.id}/review`, {
       method: 'PUT',
@@ -1200,7 +1245,7 @@ async function decide(c, decision, extra = {}, { toggle = true } = {}) {
   if (current === r) {
     renderClaims();
     renderSummary();
-    if (docTab === 'summary') renderDocument();
+    renderDocument();
   }
 }
 
@@ -1211,16 +1256,16 @@ function reviewBox(c) {
   };
   const d = c.review?.decision;
   const editing = editingId === c.id;
-  const sugg = features.suggestions;
-  const editSeed = () => (sugg ? suggestionOf(c) : c.review?.note || '');
-  const btn = (decision, label, title) =>
+  const modelSuggestion = c.assessment?.suggestion || '';
+  const btn = (decision, label, title, disabled = false) =>
     el(`button.rv-btn.rv-${decision}` + (d === decision ? '.on' : ''), {
       type: 'button',
       title,
+      disabled,
       onclick: stop(() => {
         if (decision === 'edited') {
           editingId = c.id;
-          if (!drafts.has(c.id)) drafts.set(c.id, editSeed());
+          if (!drafts.has(c.id)) drafts.set(c.id, suggestionOf(c));
           renderClaims();
         } else decide(c, decision);
       }),
@@ -1230,22 +1275,21 @@ function reviewBox(c) {
     const text = (drafts.get(c.id) ?? '').trim();
     editingId = null;
     drafts.delete(c.id);
-    if (sugg) decide(c, 'edited', { suggestion: text });
-    // A note keeps an existing Accept / Reject; on its own it is recorded as a note.
-    else if (!text && (!d || d === 'edited')) decide(c, null, {}, { toggle: false });
-    else decide(c, d && d !== 'edited' ? d : 'edited', { note: text }, { toggle: false });
+    // An empty edit clears the decision rather than leaving an empty bubble in the motion.
+    if (!text) decide(c, null, {}, { toggle: false });
+    else decide(c, 'edited', { suggestion: text }, { toggle: false });
   };
 
-  const shown = reviewTextOf(c);
+  const shown = suggestionOf(c);
   const body = editing
     ? el('div.rv-edit', { onclick: stop() },
         el('textarea.rv-text', {
           rows: 3,
-          placeholder: sugg ? '' : 'Your note on this claim (only you see this)…',
+          placeholder: 'Write the suggestion to show on this claim in the motion…',
           dataset: { claim: c.id },
           oninput: (e) => drafts.set(c.id, e.target.value),
           onkeydown: (e) => e.stopPropagation(),
-        }, drafts.get(c.id) ?? editSeed()),
+        }, drafts.get(c.id) ?? shown),
         el('div.rv-actions', {},
           el('button.primary.small', { type: 'button', onclick: stop(save) }, 'Save'),
           el('button.link', {
@@ -1259,12 +1303,11 @@ function reviewBox(c) {
         ),
       )
     : shown
-      ? el('div.rv-suggestion', {}, sugg ? shown : [el('b', {}, 'Your note: '), shown])
-      : null;
+      ? el('div.rv-suggestion', {}, shown)
+      : el('div.rv-suggestion.rv-empty', {}, 'No suggestion from the model. Use Edit to write your own.');
 
-  const label = sugg
-    ? d === 'edited' ? 'Suggestion · edited by judge' : 'Suggestion'
-    : 'Is this claim in the motion correct?';
+  const label = d === 'edited' ? 'Suggestion · edited by judge' : 'Suggestion';
+  const inMotion = d === 'used' || d === 'edited';
 
   return el('div.review' + (d ? `.d-${d}` : ''), {},
     el('div.rv-head', {},
@@ -1273,14 +1316,11 @@ function reviewBox(c) {
     ),
     body,
     el('div.rv-buttons', {},
-      sugg
-        ? [btn('approved', '✓ Approve'), btn('rejected', '✕ Reject'), btn('edited', '✎ Edit')]
-        : [
-            btn('approved', '✓ Accept', 'The claim in the motion is correct'),
-            btn('rejected', '✕ Reject', 'The claim in the motion is not correct'),
-            btn('edited', c.review?.note ? '✎ Edit note' : '✎ Add note', 'Write your own note on this claim'),
-          ],
+      btn('used', '✓ Use', 'Show this suggestion on the claim in the motion and the PDF', !modelSuggestion),
+      btn('ignored', '✕ Ignore', 'Leave this suggestion out'),
+      btn('edited', '✎ Edit', 'Rewrite the suggestion, then show it on the claim in the motion and the PDF'),
     ),
+    inMotion ? el('div.rv-inmotion', {}, 'Shown as a bubble on this claim in the motion and the PDF.') : null,
   );
 }
 
@@ -1363,7 +1403,7 @@ function tooltipSection(c) {
     ),
     el('div.tt-headline', {}, a.headline),
     c.review ? el(`div.tt-decision.rv-${c.review.decision}`, {}, `Judge: ${decisionLabel(c.review.decision)}`) : null,
-    reviewTextOf(c) ? el('div.tt-suggestion', {}, el('b', {}, features.suggestions ? 'Suggestion: ' : 'Note: '), reviewTextOf(c)) : null,
+    reviewTextOf(c) ? el('div.tt-suggestion', {}, el('b', {}, 'Suggestion: '), reviewTextOf(c)) : null,
     a.pressure_test.length ? el('ul', {}, a.pressure_test.slice(0, 3).map((q) => el('li', {}, q))) : null,
     top ? el('div.tt-source', {}, `${top.relation === 'contradicts' ? 'Contradicted by' : 'See'} ${sourceLabel(c.passages, top.passage_id)}`) : null,
   );
@@ -1414,6 +1454,11 @@ docEl.addEventListener('focusin', (e) => {
 });
 docEl.addEventListener('focusout', () => (tooltip.hidden = true));
 docEl.addEventListener('click', (e) => {
+  const bubble = e.target.closest('.sbubble');
+  if (bubble) {
+    selectClaim(bubble.dataset.claim, { scrollList: true });
+    return;
+  }
   const mark = e.target.closest('mark');
   if (!mark) return;
   const items = claimsFor(mark);
@@ -1547,7 +1592,7 @@ initFontScaler();
 $('#save-pdf').addEventListener('click', () => {
   if (!current) return;
   $('#print-report').replaceChildren(
-    buildReport(current, { el, VERDICT_LABEL, CATEGORY_LABEL, citationStatusLabel, decisionLabel, sourceLabel, highlightOf, thresholds }),
+    buildReport(current, { el, VERDICT_LABEL, CATEGORY_LABEL, citationStatusLabel, decisionLabel, sourceLabel, highlightOf, thresholds, motionNodes, bubbleText }),
   );
   // The PDF's suggested filename comes from the page title.
   const title = document.title;
