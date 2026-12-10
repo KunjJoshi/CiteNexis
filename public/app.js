@@ -961,13 +961,23 @@ function renderDocument() {
   doc.scrollTop = scroll;
 }
 
-/** A suggestion bubble the judge Used or Edited, placed just above the claim it belongs to. */
+/**
+ * A bubble for a suggestion the judge Used or Edited, placed just above the claim it belongs to.
+ * On the page it shows the suggestion; in the PDF it shows the claim card's title (the finding)
+ * instead, labelled with the verdict and score.
+ */
 function suggestionBubble(c, { interactive }) {
-  return el('span.sbubble' + (c.review.decision === 'edited' ? '.sb-edited' : ''), {
-    dataset: { claim: c.id },
-    title: interactive ? 'Open this claim' : undefined,
-  },
-    el('span.sb-label', {}, c.review.decision === 'edited' ? 'Suggestion · edited by judge' : 'Suggestion'),
+  const edited = c.review.decision === 'edited';
+  const a = c.assessment;
+  if (!interactive) {
+    const label = a ? `${VERDICT_LABEL[a.verdict] ?? a.verdict} · ${a.score}/100` : 'Flagged claim';
+    return el('span.sbubble.sb-finding' + (edited ? '.sb-edited' : ''), { dataset: { claim: c.id } },
+      el('span.sb-label', {}, label),
+      el('span.sb-text', {}, a?.headline || c.claim),
+    );
+  }
+  return el('span.sbubble' + (edited ? '.sb-edited' : ''), { dataset: { claim: c.id }, title: 'Open this claim' },
+    el('span.sb-label', {}, edited ? 'Suggestion · edited by judge' : 'Suggestion'),
     el('span.sb-text', {}, bubbleText(c)),
   );
 }

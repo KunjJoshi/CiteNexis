@@ -109,7 +109,7 @@ export function buildReport(r, ui) {
       ? [
           el('h2', {}, 'Motion with suggestions'),
           el('p.rp-muted', {}, claims.some((c) => bubbleText(c))
-            ? 'Suggestions the judge used or edited appear in bubbles directly above the claim they refer to.'
+            ? 'For each suggestion the judge used or edited, a bubble directly above the claim shows the finding for that claim.'
             : 'No suggestions have been used or edited yet.'),
           el('div.rp-motion', {}, motionNodes(r, { interactive: false })),
         ]
