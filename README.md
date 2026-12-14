@@ -1,5 +1,5 @@
 ---
-title: CiteNexis
+title: Motion Review
 emoji: ⚖️
 colorFrom: blue
 colorTo: gray
@@ -8,7 +8,7 @@ app_port: 7860
 pinned: false
 ---
 
-# CiteNexis
+# Motion Review
 
 Fact-checks a motion against the court's own rules. Upload guidelines (rules, standing orders, statutes), then upload a motion. Every claim in it is checked against the guidelines, scored 0–100, and highlighted:
 

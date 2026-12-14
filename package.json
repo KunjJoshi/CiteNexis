@@ -1,5 +1,5 @@
 {
-  "name": "citenexis",
+  "name": "motion-review",
   "version": "0.1.0",
   "private": true,
   "description": "Judge-facing RAG tool that pressure-tests every claim in a motion against a library of uploaded guidelines.",

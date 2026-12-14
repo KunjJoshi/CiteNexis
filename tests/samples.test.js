@@ -22,7 +22,7 @@ const load = (dataDir, extraEnv = {}, before = '') =>
   );
 
 test('a fresh library gets the sample guidelines without embedding anything, and only once', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'citenexis-samples-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-review-samples-'));
   try {
     const first = load(dir);
     assert.deepEqual(first.result, { added: 2, embedded: 0 });
@@ -37,7 +37,7 @@ test('a fresh library gets the sample guidelines without embedding anything, and
 });
 
 test('a built-in guideline someone deleted stays deleted', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'citenexis-samples-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-review-samples-'));
   try {
     load(dir);
     const out = load(dir, {}, `
@@ -52,7 +52,7 @@ test('a built-in guideline someone deleted stays deleted', () => {
 });
 
 test('a guideline newly added to guidelines/ reaches a library that loaded the others before', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'citenexis-samples-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-review-samples-'));
   try {
     // As if this library loaded the samples when only the family rules were built in.
     fs.writeFileSync(path.join(dir, 'samples-loaded.json'), JSON.stringify({ [SPACE]: ['ashford-family-court-rules.txt'] }));
@@ -65,7 +65,7 @@ test('a guideline newly added to guidelines/ reaches a library that loaded the o
 });
 
 test('SAMPLE_GUIDELINES=false leaves the library empty', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'citenexis-samples-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-review-samples-'));
   try {
     const out = load(dir, { SAMPLE_GUIDELINES: 'false' });
     assert.equal(out.result, null);

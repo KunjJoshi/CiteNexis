@@ -6,7 +6,7 @@ import { listModels } from './llm/index.js';
 import { loadSampleGuidelines } from './samples.js';
 
 createApp().listen(config.port, async () => {
-  console.log(`CiteNexis running at http://localhost:${config.port}`);
+  console.log(`Motion Review running at http://localhost:${config.port}`);
   console.log(`Embeddings: ${embeddingSpace}`);
   console.log(
     `Case-citation check: ${config.courtlistenerToken ? `CourtListener (home jurisdiction: ${config.homeJurisdiction.name})` : 'off (add COURTLISTENER_API_TOKEN to .env)'}`,

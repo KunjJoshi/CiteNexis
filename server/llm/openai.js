@@ -160,7 +160,7 @@ export const makeOpenRouterProvider = ({ apiKey, model = config.openrouterModel 
     baseURL: 'https://openrouter.ai/api/v1',
     model,
     extraBody: { provider: { require_parameters: true } },
-    headers: { 'X-Title': 'CiteNexis' },
+    headers: { 'X-Title': 'Motion Review' },
     billingUrl: 'openrouter.ai/settings/credits',
     ownKey: true,
   });
@@ -183,6 +183,6 @@ export const openrouterProvider = makeProvider({
   model: config.openrouterModel,
   // Only route to upstream providers that honour the JSON schema.
   extraBody: { provider: { require_parameters: true } },
-  headers: { 'X-Title': 'CiteNexis' },
+  headers: { 'X-Title': 'Motion Review' },
   billingUrl: 'openrouter.ai/settings/credits',
 });
